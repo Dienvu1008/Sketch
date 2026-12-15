@@ -8,9 +8,15 @@ import 'package:sketch_engine/sketch_engine.dart' as se;
 
 import '../flutter_sink.dart';
 import '../gesture_proxy.dart';
+import '../layered_cache.dart';
 import '../scene_painter.dart';
+import 'selection_handles.dart';
 
-enum SketchTool { pen, eraser, select, pan }
+enum SketchTool { pen, eraser, select, pan, shape }
+
+/// Two ways of using the same scene: Sketch (pen first) and Whiteboard (select first, shapes and objects). The mode
+/// changes defaults and the tool bar, never the data.
+enum EditorMode { sketch, whiteboard }
 
 /// What the user draws with. [width] is in **screen** pixels at the moment a stroke starts, so a stroke looks the
 /// same width whatever the zoom; it is converted to document units when the stroke is committed.
@@ -34,7 +40,8 @@ class BrushSettings {
   /// Provisional: the response curve is device dependent and not calibrated (ADR-0008).
   final double pressureGamma;
 
-  BrushSettings copyWith({se.BrushType? type, int? color, double? width, double? opacity, se.SmoothingStrategy? smoothing, double? pressureGamma}) => BrushSettings(
+  BrushSettings copyWith({se.BrushType? type, int? color, double? width, double? opacity, se.SmoothingStrategy? smoothing, double? pressureGamma}) =>
+      BrushSettings(
         type: type ?? this.type,
         color: color ?? this.color,
         width: width ?? this.width,
@@ -52,6 +59,22 @@ class BrushSettings {
   double get effectiveOpacity => type == se.BrushType.highlighter ? math.min(opacity, 0.35) : opacity;
 }
 
+enum ShapeFill { none, light, solid }
+
+/// How new shapes look. Stroke color and width come from the brush (width in screen pixels, like strokes).
+@immutable
+class ShapeSettings {
+  const ShapeSettings({this.kind = se.ShapeKind.rectangle, this.fill = ShapeFill.none, this.polygonSides = 5});
+  final se.ShapeKind kind;
+  final ShapeFill fill;
+  final int polygonSides;
+
+  ShapeSettings copyWith({se.ShapeKind? kind, ShapeFill? fill, int? polygonSides}) =>
+      ShapeSettings(kind: kind ?? this.kind, fill: fill ?? this.fill, polygonSides: polygonSides ?? this.polygonSides);
+
+  int? fillColor(int color) => switch (fill) { ShapeFill.none => null, ShapeFill.light => (color & 0x00FFFFFF) | 0x33000000, ShapeFill.solid => color };
+}
+
 /// Why an action did nothing. Shown to the user; never thrown.
 class EditorNotice {
   const EditorNotice(this.message, {this.isError = false});
@@ -59,13 +82,14 @@ class EditorNotice {
   final bool isError;
 }
 
-enum _Gesture { none, drawing, erasing, marquee, dragging, panning }
+enum _Gesture { none, drawing, erasing, marquee, dragging, panning, creatingShape, resizing, rotating }
 
-/// State and behavior of the freehand editor, independent of any widget. A [SketchCanvas] shows it and feeds it
-/// pointer events; a host application owns persistence and passes documents in and out.
+/// State and behavior of the editor, independent of any widget. A [SketchCanvas] shows it and feeds it pointer events;
+/// a host application owns persistence and passes documents in and out.
 ///
-/// The scene in [history] is the only source of truth. The gesture proxy is a temporary rendering cache, used only
-/// while a gesture runs and only when it was captured from the identical scene object (ADR-0011).
+/// The scene in [history] is the only source of truth. The layered cache is a temporary rendering cache, valid only
+/// for scenes whose content outside the live range is identical (ADR-0016). During a resize or rotate, a preview scene
+/// (the real operation applied to the current scene, never committed until the gesture ends) is drawn instead.
 class SketchEditorController extends ChangeNotifier {
   SketchEditorController({
     se.SketchDocument? document,
@@ -73,9 +97,12 @@ class SketchEditorController extends ChangeNotifier {
     ProxyConfig proxyConfig = const ProxyConfig(),
     this.useProxy = true,
     this.lod = LodPolicy.off,
+    EditorMode mode = EditorMode.sketch,
   })  : _arbitration = arbitration,
-        proxy = GestureProxy(proxyConfig) {
+        _mode = mode,
+        cache = LayeredSceneCache(proxyConfig) {
     _arbiter = se.PointerArbiter(_arbitration);
+    _tool = mode == EditorMode.sketch ? SketchTool.pen : SketchTool.select;
     load(document ?? newDocument());
   }
 
@@ -113,8 +140,9 @@ class SketchEditorController extends ChangeNotifier {
     _activeLayerId = doc.scene.layers.last.id;
     _gesture = _Gesture.none;
     _recorder = null;
+    _preview = null;
     _arbiter = se.PointerArbiter(_arbitration);
-    proxy.invalidate();
+    cache.invalidate();
     paths = PathCache();
     _pendingFit = true;
     _bumpScene();
@@ -140,6 +168,17 @@ class SketchEditorController extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------------------------------------------
+  // Mode
+
+  EditorMode _mode;
+  EditorMode get mode => _mode;
+  set mode(EditorMode m) {
+    if (m == _mode) return;
+    _mode = m;
+    tool = m == EditorMode.sketch ? SketchTool.pen : SketchTool.select;
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
   // View
 
   se.ViewTransform _view = const se.ViewTransform();
@@ -161,7 +200,7 @@ class SketchEditorController extends ChangeNotifier {
       final b = scene.contentBounds;
       _view = b == null ? se.ViewTransform(ox: size.width / 2, oy: size.height / 2) : se.ViewTransform.fit(b, size.width, size.height);
     }
-    proxy.invalidate();
+    cache.invalidate();
     _bumpView(idle: true);
   }
 
@@ -191,32 +230,32 @@ class SketchEditorController extends ChangeNotifier {
   /// Mouse wheel or trackpad: zoom around the pointer.
   void zoomAt(double x, double y, double factor) {
     _view = _view.zoomedByAt(x, y, factor);
-    _navigatingUntil = DateTime.now().add(const Duration(milliseconds: 200));
     _bumpView(idle: true);
   }
 
   void panBy(double dx, double dy) {
     _view = _view.panned(dx, dy);
-    _navigatingUntil = DateTime.now().add(const Duration(milliseconds: 200));
     _bumpView(idle: true);
   }
 
   // ---------------------------------------------------------------------------------------------------------------
-  // Tools, brush, layers
+  // Tools, brush, shapes, layers
 
-  SketchTool _tool = SketchTool.pen;
+  late SketchTool _tool;
   BrushSettings _brush = const BrushSettings();
+  ShapeSettings _shape = const ShapeSettings();
   String _activeLayerId = 'layer-1';
 
   SketchTool get tool => _tool;
   BrushSettings get brush => _brush;
+  ShapeSettings get shape => _shape;
   String get activeLayerId => _activeLayerId;
 
   set tool(SketchTool t) {
     if (_gesture != _Gesture.none) cancelGesture();
     _tool = t;
     if (t != SketchTool.select) _selection.clear();
-    _bumpOverlay();
+    _selectionChanged();
     notifyListeners();
   }
 
@@ -225,16 +264,25 @@ class SketchEditorController extends ChangeNotifier {
     notifyListeners();
   }
 
+  set shape(ShapeSettings s) {
+    _shape = s;
+    notifyListeners();
+  }
+
   set activeLayerId(String id) {
     if (scene.layerById(id) == null) return;
     _activeLayerId = id;
+    _selectionChanged();
     notifyListeners();
   }
 
   void setLayerVisible(String id, bool visible) => _apply(se.UpdateLayer(id, visible: visible));
   void setLayerLocked(String id, bool locked) {
     _apply(se.UpdateLayer(id, locked: locked));
-    if (locked) _selection.removeWhere((e) => _layerOf(e) == id);
+    if (locked) {
+      _selection.removeWhere((e) => _layerOf(e) == id);
+      _selectionChanged();
+    }
   }
 
   void addLayer() {
@@ -253,26 +301,46 @@ class SketchEditorController extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------------------------------------------
-  // Selection
+  // Selection and object commands
 
   final Set<String> _selection = {};
   Set<String> get selection => Set.unmodifiable(_selection);
 
+  /// The ids that can be transformed: selected, existing and not locked.
+  List<String> get _editable => [
+        for (final id in _selection)
+          if (scene.element(id) case final e? when !e.locked) id
+      ];
+
   /// Document bounds of the selection, or null.
-  se.Rect? get selectionBounds => se.Rect.unionAll([for (final id in _selection) if (scene.documentBounds(id) case final b?) b]);
+  se.Rect? get selectionBounds => se.Rect.unionAll([
+        for (final id in _selection)
+          if (scene.documentBounds(id) case final b?) b
+      ]);
+
+  /// Handle geometry for the current selection in document space, or null when nothing editable is selected.
+  SelectionFrame? get selectionFrame => SelectionFrame.of(_preview ?? scene, _editable);
 
   void selectAll() {
     _selection
       ..clear()
       ..addAll(se.SceneHitTester(scene).idsInRect(const se.Rect(-1e12, -1e12, 1e12, 1e12)));
-    _bumpOverlay();
+    _selectionChanged();
+    notifyListeners();
+  }
+
+  void select(Iterable<String> ids) {
+    _selection
+      ..clear()
+      ..addAll(ids.where((id) => scene.element(id) != null));
+    _selectionChanged();
     notifyListeners();
   }
 
   void clearSelection() {
     if (_selection.isEmpty) return;
     _selection.clear();
-    _bumpOverlay();
+    _selectionChanged();
     notifyListeners();
   }
 
@@ -280,7 +348,51 @@ class SketchEditorController extends ChangeNotifier {
     if (_selection.isEmpty) return;
     _apply(se.Edits.remove(scene, _selection.toList()));
     _selection.clear();
-    _bumpOverlay();
+    _selectionChanged();
+  }
+
+  void duplicateSelection() {
+    final ids = _editable;
+    if (ids.isEmpty) return;
+    final off = 16 / _view.scale;
+    try {
+      final (op, created) = se.Transforms.duplicate(scene, ids, () => newId('copy'), dx: off, dy: off);
+      if (_apply(op)) select(created);
+    } on se.OperationRejected catch (e) {
+      _notice(EditorNotice(e.message, isError: true));
+    }
+  }
+
+  void zOrder(se.ZOrder how) {
+    final ids = _editable;
+    if (ids.isEmpty) return;
+    // Move in an order that keeps the selection's relative order: from the top when raising, from the bottom when lowering.
+    final order = paintOrder(scene).map((e) => e.element.id).toList();
+    ids.sort((a, b) => order.indexOf(a).compareTo(order.indexOf(b)));
+    final seq = (how == se.ZOrder.toFront || how == se.ZOrder.backward) ? ids : ids.reversed.toList();
+    history.begin('Reorder');
+    try {
+      for (final id in seq) {
+        history.apply(se.Edits.zOrder(scene, id, how));
+      }
+      history.end();
+    } on se.OperationRejected catch (e) {
+      history.rollback();
+      _notice(EditorNotice(e.message, isError: true));
+    }
+    _selectionChanged();
+    _bumpScene();
+  }
+
+  void align(se.AlignMode mode) => _applyOrNotice(() => se.Transforms.align(scene, _editable, mode));
+  void distribute({required bool horizontal}) => _applyOrNotice(() => se.Transforms.distribute(scene, _editable, horizontal: horizontal));
+
+  void _applyOrNotice(se.Operation Function() build) {
+    try {
+      _apply(build());
+    } on se.OperationRejected catch (e) {
+      _notice(EditorNotice(e.message, isError: true));
+    }
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -293,6 +405,7 @@ class SketchEditorController extends ChangeNotifier {
     if (!canUndo) return;
     history.undo();
     _selection.removeWhere((id) => scene.element(id) == null);
+    _selectionChanged();
     _bumpScene();
   }
 
@@ -300,6 +413,7 @@ class SketchEditorController extends ChangeNotifier {
     if (!canRedo) return;
     history.redo();
     _selection.removeWhere((id) => scene.element(id) == null);
+    _selectionChanged();
     _bumpScene();
   }
 
@@ -330,14 +444,21 @@ class SketchEditorController extends ChangeNotifier {
 
   bool get penSeen => _arbiter.penSeen;
 
+  /// Shift (from the keyboard): squares, 45 degree lines, proportional resize, 15 degree rotation steps.
+  bool constrain = false;
+
   _Gesture _gesture = _Gesture.none;
   se.StrokeRecorder? _recorder;
   (double, double)? _lastDoc;
   (double, double)? _gestureStartDoc;
   se.Rect? _marquee;
   double _dragDx = 0, _dragDy = 0;
-  se.Scene? _dragBase;
-  DateTime _navigatingUntil = DateTime.fromMillisecondsSinceEpoch(0);
+  Set<String> _dragIds = {};
+  se.Scene? _preview;
+  se.Operation? _previewOp;
+  HandleHit? _handle;
+  SelectionFrame? _handleFrame;
+  se.ShapeElement? _creating;
 
   /// Document-space samples of the stroke being drawn (empty when none).
   List<se.StrokeSample> get liveSamples => _gesture == _Gesture.drawing ? (_recorder?.documentSamples ?? const []) : const [];
@@ -345,8 +466,19 @@ class SketchEditorController extends ChangeNotifier {
   bool get dragging => _gesture == _Gesture.dragging;
   (double, double) get dragOffset => (_dragDx, _dragDy);
 
-  /// While dragging a selection, the committed layer shows the scene without the selected elements.
-  se.Scene get committedScene => _dragBase ?? scene;
+  /// The shape being created, drawn in the overlay until the gesture ends.
+  se.ShapeElement? get creatingShape => _creating;
+
+  /// What the committed layer shows: the preview during a resize or rotate, otherwise the scene.
+  se.Scene get committedScene => _preview ?? scene;
+
+  /// Temporary transform of dragged elements, applied while drawing (no scene change until the drag ends).
+  se.Affine? Function(String id)? get dragTransform {
+    if (_gesture != _Gesture.dragging || _dragIds.isEmpty) return null;
+    final off = se.Affine.translation(_dragDx, _dragDy);
+    final ids = _dragIds;
+    return (id) => ids.contains(id) ? off : null;
+  }
 
   /// The latest decision made by the arbiter, for diagnostics.
   String lastInputDecision = '';
@@ -395,6 +527,12 @@ class SketchEditorController extends ChangeNotifier {
     return null;
   }
 
+  double _strokeScale = 1;
+  (double, double)? _panLast;
+
+  /// The view scale the current stroke started at (its width is fixed then).
+  double get liveStrokeScale => _gesture == _Gesture.drawing ? _strokeScale : _view.scale;
+
   void _begin(se.PointerSample s, bool invertedPen) {
     final doc = _view.toDocument(s.x, s.y);
     _lastDoc = doc;
@@ -412,33 +550,52 @@ class SketchEditorController extends ChangeNotifier {
         _recorder = se.StrokeRecorder(_view.toDocument)..add(s);
         _strokeScale = _view.scale;
         _bumpLive();
+      case SketchTool.shape:
+        final problem = _drawableLayerProblem();
+        if (problem != null) {
+          _notice(EditorNotice(problem, isError: true));
+          _gesture = _Gesture.none;
+          return;
+        }
+        _gesture = _Gesture.creatingShape;
+        _strokeScale = _view.scale;
+        _creating = _shapeAt(doc);
+        _bumpOverlay();
       case SketchTool.eraser:
         _gesture = _Gesture.erasing;
         history.begin('Erase');
-        _eraseAlong(doc, doc);
+        _eraseAt(doc, doc);
       case SketchTool.select:
-        final hit = se.SceneHitTester(scene).hitPoint(doc.$1, doc.$2, radius: 6 / _view.scale);
-        if (hit != null) {
-          if (!_selection.contains(hit)) {
+        // Handles first (screen-space hit), then elements, then empty space (marquee).
+        final frame = selectionFrame;
+        final hit = frame?.hitHandle(_view, s.x, s.y, touch: s.kind == se.InputKind.touch || s.kind == se.InputKind.stylus);
+        if (hit != null && frame != null) {
+          _handle = hit;
+          _handleFrame = frame;
+          _gesture = hit.isRotation ? _Gesture.rotating : _Gesture.resizing;
+          _preview = null;
+          _bumpScene(keepCache: true);
+          return;
+        }
+        final id = se.SceneHitTester(scene).hitPoint(doc.$1, doc.$2, radius: 6 / _view.scale);
+        if (id != null) {
+          if (!_selection.contains(id)) {
             _selection
               ..clear()
-              ..add(hit);
+              ..add(id);
+            _selectionChanged();
           }
-          _gesture = _Gesture.dragging;
+          _dragIds = _editable.toSet();
+          _gesture = _dragIds.isEmpty ? _Gesture.none : _Gesture.dragging;
           _dragDx = 0;
           _dragDy = 0;
-          try {
-            _dragBase = se.Edits.remove(scene, _selection.toList()).apply(scene).scene;
-          } on se.OperationRejected {
-            _dragBase = null;
-          }
         } else {
           _selection.clear();
+          _selectionChanged();
           _gesture = _Gesture.marquee;
           _marquee = se.Rect(doc.$1, doc.$2, doc.$1, doc.$2);
         }
         _bumpOverlay();
-        _bumpScene(keepProxy: true);
         notifyListeners();
       case SketchTool.pan:
         _gesture = _Gesture.panning;
@@ -446,11 +603,22 @@ class SketchEditorController extends ChangeNotifier {
     }
   }
 
-  double _strokeScale = 1;
-
-  /// The view scale the current stroke started at (its width is fixed then).
-  double get liveStrokeScale => _gesture == _Gesture.drawing ? _strokeScale : _view.scale;
-  (double, double)? _panLast;
+  se.ShapeElement _shapeAt((double, double) cur) {
+    final st = _gestureStartDoc!;
+    return se.shapeFromDrag(
+      'shape-preview',
+      _shape.kind,
+      st.$1,
+      st.$2,
+      cur.$1,
+      cur.$2,
+      constrain: constrain,
+      fill: _shape.fillColor(_brush.color),
+      stroke: _brush.color,
+      strokeWidth: math.max(0.5, _brush.width / _strokeScale),
+      polygonSides: _shape.polygonSides,
+    );
+  }
 
   void _move(se.PointerSample s) {
     final doc = _view.toDocument(s.x, s.y);
@@ -458,8 +626,11 @@ class SketchEditorController extends ChangeNotifier {
       case _Gesture.drawing:
         _recorder?.add(s);
         _bumpLive();
+      case _Gesture.creatingShape:
+        _creating = _shapeAt(doc);
+        _bumpOverlay();
       case _Gesture.erasing:
-        _eraseAlong(_lastDoc ?? doc, doc);
+        _eraseAt(_lastDoc ?? doc, doc);
       case _Gesture.marquee:
         final st = _gestureStartDoc!;
         _marquee = se.Rect(math.min(st.$1, doc.$1), math.min(st.$2, doc.$2), math.max(st.$1, doc.$1), math.max(st.$2, doc.$2));
@@ -468,7 +639,11 @@ class SketchEditorController extends ChangeNotifier {
         final st = _gestureStartDoc!;
         _dragDx = doc.$1 - st.$1;
         _dragDy = doc.$2 - st.$2;
+        _bumpScene(keepCache: true);
         _bumpOverlay();
+      case _Gesture.resizing:
+      case _Gesture.rotating:
+        _updateTransformPreview(doc);
       case _Gesture.panning:
         final last = _panLast;
         if (last != null) {
@@ -482,6 +657,30 @@ class SketchEditorController extends ChangeNotifier {
     _lastDoc = doc;
   }
 
+  void _updateTransformPreview((double, double) doc) {
+    final f = _handleFrame, h = _handle;
+    if (f == null || h == null) return;
+    try {
+      final op = _gesture == _Gesture.rotating
+          ? f.rotateOp(scene, h, _gestureStartDoc!, doc, snap: constrain)
+          : f.resizeOp(scene, h, _grabbed(f, h, doc), proportional: constrain);
+      _previewOp = op;
+      _preview = op?.apply(scene).scene;
+    } on se.OperationRejected {
+      // e.g. the box would flip: keep the last valid preview
+    }
+    _bumpScene(keepCache: true);
+    _bumpOverlay();
+  }
+
+  /// Where the handle should be: its start position moved by the pointer's travel. A touch that grabbed the handle a few
+  /// pixels off its centre therefore does not make the box jump to the finger.
+  (double, double) _grabbed(SelectionFrame f, HandleHit h, (double, double) doc) {
+    final (hx, hy) = f.pointAt(h.hx, h.hy);
+    final st = _gestureStartDoc!;
+    return (hx + doc.$1 - st.$1, hy + doc.$2 - st.$2);
+  }
+
   void _end(se.PointerSample s) {
     switch (_gesture) {
       case _Gesture.drawing:
@@ -491,6 +690,34 @@ class SketchEditorController extends ChangeNotifier {
         _gesture = _Gesture.none;
         if (el != null) _apply(se.Edits.add(_activeLayerId, el));
         _bumpLive();
+      case _Gesture.creatingShape:
+        final doc = _view.toDocument(s.x, s.y);
+        final shape = _shapeAt(doc);
+        _creating = null;
+        _gesture = _Gesture.none;
+        final b = se.geometryBox(shape); // without stroke width, so a click with a thick stroke is still tiny
+        final tiny = b == null || (b.width * _view.scale < 4 && b.height * _view.scale < 4);
+        if (!tiny) {
+          final id = newId('shape');
+          final created = se.ShapeElement(
+            id: id,
+            kind: shape.kind,
+            width: shape.width,
+            height: shape.height,
+            cornerRadius: shape.cornerRadius,
+            points: shape.points,
+            fill: shape.fill,
+            stroke: shape.stroke,
+            strokeWidth: shape.strokeWidth,
+            frame: shape.frame,
+          );
+          if (_apply(se.Edits.add(_activeLayerId, created)) && _mode == EditorMode.whiteboard) {
+            // In whiteboard mode a new shape is selected so it can be adjusted at once.
+            _tool = SketchTool.select;
+            select([id]);
+          }
+        }
+        _bumpOverlay();
       case _Gesture.erasing:
         _gesture = _Gesture.none;
         history.end();
@@ -503,20 +730,37 @@ class SketchEditorController extends ChangeNotifier {
           _selection
             ..clear()
             ..addAll(se.SceneHitTester(scene).idsInRect(m));
+          _selectionChanged();
         }
         _bumpOverlay();
         notifyListeners();
       case _Gesture.dragging:
         _gesture = _Gesture.none;
-        _dragBase = null;
+        final ids = _dragIds.toList();
+        _dragIds = {};
         final moved = _dragDx != 0 || _dragDy != 0;
-        if (moved && _selection.isNotEmpty) {
-          _apply(se.Edits.translate(scene, _selection.toList(), _dragDx, _dragDy));
+        final dx = _dragDx, dy = _dragDy;
+        _dragDx = 0;
+        _dragDy = 0;
+        if (moved && ids.isNotEmpty) {
+          _apply(se.Edits.translate(scene, ids, dx, dy));
         } else {
           _bumpScene();
         }
-        _dragDx = 0;
-        _dragDy = 0;
+        _bumpOverlay();
+      case _Gesture.resizing:
+      case _Gesture.rotating:
+        _gesture = _Gesture.none;
+        final op = _previewOp;
+        _preview = null;
+        _previewOp = null;
+        _handle = null;
+        _handleFrame = null;
+        if (op != null) {
+          _apply(op);
+        } else {
+          _bumpScene();
+        }
         _bumpOverlay();
       case _Gesture.panning:
         _gesture = _Gesture.none;
@@ -527,7 +771,7 @@ class SketchEditorController extends ChangeNotifier {
     }
   }
 
-  void _eraseAlong((double, double) a, (double, double) b) {
+  void _eraseAt((double, double) a, (double, double) b) {
     final hits = se.SceneHitTester(scene).strokesAlongSegment(a.$1, a.$2, b.$1, b.$2, 8 / _view.scale);
     if (hits.isEmpty) return;
     try {
@@ -539,20 +783,20 @@ class SketchEditorController extends ChangeNotifier {
     }
   }
 
-  /// Abandons whatever gesture is running: a stroke in progress is discarded, an erase is rolled back, a drag returns.
+  /// Abandons whatever gesture is running: a stroke in progress is discarded, an erase is rolled back, a drag, resize,
+  /// rotate or shape creation returns to where it was.
   void cancelGesture() {
-    switch (_gesture) {
-      case _Gesture.erasing:
-        history.rollback();
-      case _Gesture.dragging:
-        _dragBase = null;
-        _dragDx = 0;
-        _dragDy = 0;
-      default:
-        break;
-    }
+    if (_gesture == _Gesture.erasing) history.rollback();
     _recorder = null;
     _marquee = null;
+    _creating = null;
+    _preview = null;
+    _previewOp = null;
+    _handle = null;
+    _handleFrame = null;
+    _dragIds = {};
+    _dragDx = 0;
+    _dragDy = 0;
     _gesture = _Gesture.none;
     _bumpScene();
     _bumpLive();
@@ -564,9 +808,11 @@ class SketchEditorController extends ChangeNotifier {
 
   /// Caches converted paths per element object (freed with the elements).
   PathCache paths = PathCache();
-  final GestureProxy proxy;
 
-  /// Use the gesture proxy (ADR-0011). Off: always draw vectors.
+  /// Below/live/above bitmap cache (ADR-0016). Used only for scenes with at least `minElements` elements.
+  final LayeredSceneCache cache;
+
+  /// Use the layered cache. Off: always draw vectors.
   bool useProxy;
 
   /// EXPERIMENTAL level of detail; off by default and never used for export.
@@ -575,18 +821,50 @@ class SketchEditorController extends ChangeNotifier {
   /// Repaint triggers, one per layer of the canvas.
   final ValueNotifier<int> committedTick = ValueNotifier(0), overlayTick = ValueNotifier(0), liveTick = ValueNotifier(0);
 
-  /// Frames drawn from the proxy and from vectors since the last [resetRenderStats].
+  /// Frames drawn from the cache and from vectors since the last [resetRenderStats].
   int proxyFrames = 0, vectorFrames = 0;
   void resetRenderStats() {
     proxyFrames = 0;
     vectorFrames = 0;
   }
 
-  /// True while the user is moving the view or drawing over it: the only time the proxy may stand in.
-  bool get _interactive => _gesture != _Gesture.none || DateTime.now().isBefore(_navigatingUntil);
+  bool get _bigEnough => committedScene.elements.length >= cache.config.minElements;
 
-  /// Whether the committed layer should be drawn from the bitmap for this frame.
-  bool shouldServeProxy() => useProxy && _interactive && proxy.canServe(committedScene, _view, _viewport, _pixelRatio);
+  /// Paint-order indices of the current selection (top-level), used to keep it inside the cache's live range.
+  List<int> _selectionIndices() {
+    if (_selection.isEmpty) return const [];
+    final order = paintOrder(scene);
+    return [
+      for (var i = 0; i < order.length; i++)
+        if (_selection.contains(order[i].element.id)) i
+    ];
+  }
+
+  /// The live range the cache should be captured with: the selection span, or the end of the active layer.
+  (int, int) _desiredSplit() {
+    final idx = _selectionIndices();
+    if (idx.isNotEmpty && _tool == SketchTool.select) return (idx.reduce(math.min), idx.reduce(math.max) + 1);
+    var n = 0;
+    for (final l in scene.layers) {
+      n += l.elementIds.length;
+      if (l.id == _activeLayerId) return (n, n);
+    }
+    return (n, n);
+  }
+
+  /// Whether the committed layer is drawn from the cache this frame.
+  bool shouldServeProxy() {
+    if (!useProxy || !_bigEnough) return false;
+    final must = (_gesture == _Gesture.dragging || _gesture == _Gesture.resizing || _gesture == _Gesture.rotating) ? _selectionIndices() : const <int>[];
+    return cache.canServe(committedScene, _view, _viewport, _pixelRatio, mustBeLive: must);
+  }
+
+  /// True when the stroke being drawn must be drawn inside the committed layer (content above the insertion point).
+  bool get liveStrokeInCommitted {
+    if (!shouldServeProxy() || _gesture != _Gesture.drawing) return false;
+    final st = cache.stateFor(committedScene);
+    return st != null && st.liveEnd < st.order.length;
+  }
 
   final List<EditorNotice> _notices = [];
 
@@ -602,8 +880,13 @@ class SketchEditorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _bumpScene({bool keepProxy = false}) {
-    if (!keepProxy) _scheduleCapture();
+  void _selectionChanged() {
+    _bumpOverlay();
+    _scheduleCapture();
+  }
+
+  void _bumpScene({bool keepCache = false}) {
+    if (!keepCache) _scheduleCapture();
     committedTick.value++;
     notifyListeners();
   }
@@ -616,33 +899,71 @@ class SketchEditorController extends ChangeNotifier {
   }
 
   void _bumpOverlay() => overlayTick.value++;
-  void _bumpLive() => liveTick.value++;
+  void _bumpLive() {
+    liveTick.value++;
+    if (liveStrokeInCommitted) committedTick.value++;
+  }
 
   Timer? _captureTimer;
   bool _capturing = false;
 
-  /// Captures the proxy 250 ms after the view and scene stop changing, only for scenes large enough to need it.
+  /// Captures the cache 250 ms after the view, scene or selection stop changing, only for scenes large enough. A capture
+  /// is chunked while the current bitmap can still serve the view (frames stay cheap), and one-shot when it cannot
+  /// (otherwise every frame between chunks would be a full vector frame; ADR-0016).
   void _scheduleCapture() {
     _captureTimer?.cancel();
-    if (!useProxy || committedScene.elements.length < proxy.config.minElements || _viewport.isEmpty) return;
-    _captureTimer = Timer(const Duration(milliseconds: 250), () async {
-      if (_capturing || _gesture == _Gesture.panning) return;
-      if (proxy.canServe(committedScene, _view, _viewport, _pixelRatio) && proxy.coverage(_view, _viewport) >= 0.999) return;
-      _capturing = true;
-      try {
-        await proxy.capture(scene: committedScene, view: _view, viewport: _viewport, pixelRatio: _pixelRatio, paths: paths, lod: lod);
-      } finally {
-        _capturing = false;
+    if (!useProxy || !_bigEnough || _viewport.isEmpty) return;
+    _captureTimer = Timer(const Duration(milliseconds: 250), () {
+      if (_gesture != _Gesture.none) {
+        _scheduleCapture();
+        return;
       }
-      // A redraw is needed only if a gesture is waiting to use the new bitmap.
-      if (_interactive) committedTick.value++;
+      _captureIfNeeded();
     });
   }
 
+  /// Runs the pending capture at once (cancelling the timer). For tests, which must run it outside fake time.
+  @visibleForTesting
+  Future<void> captureNow() {
+    _captureTimer?.cancel();
+    if (!useProxy || !_bigEnough || _viewport.isEmpty) return Future.value();
+    return _captureIfNeeded();
+  }
+
+  Future<void> _captureIfNeeded() async {
+    if (_capturing) return;
+    final (lo, hi) = _desiredSplit();
+    final st = cache.stateFor(scene);
+    final selectionLive = _selectionIndices().every((i) => st != null && i >= st.liveStart && i < st.liveEnd);
+    final ok = st != null && cache.isSharpAt(_view) && selectionLive && st.liveCount <= cache.maxLive ~/ 2;
+    if (ok) return;
+    final servingNow = cache.canServe(scene, _view, _viewport, _pixelRatio);
+    _capturing = true;
+    try {
+      await cache.capture(
+        scene: scene,
+        view: _view,
+        viewport: _viewport,
+        pixelRatio: _pixelRatio,
+        paths: paths,
+        liveStart: lo,
+        liveEnd: hi,
+        chunkBudgetMicros: servingNow ? 6000 : 1 << 40,
+        maxElementsPerChunk: servingNow ? 250 : 1 << 30,
+      );
+    } finally {
+      _capturing = false;
+    }
+    if (!_disposed) committedTick.value++;
+  }
+
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     _captureTimer?.cancel();
-    proxy.dispose();
+    cache.dispose();
     committedTick.dispose();
     overlayTick.dispose();
     liveTick.dispose();
@@ -650,24 +971,38 @@ class SketchEditorController extends ChangeNotifier {
   }
 }
 
-/// Paints the committed layer: the proxy bitmap while the controller allows it, otherwise the accurate vectors.
+/// Paints the committed layer: the layered cache while the controller allows it, otherwise accurate vectors. Dragged
+/// elements are drawn at their own z position through a temporary transform; resize and rotate show the preview scene.
 class CommittedLayerPainter extends CustomPainter {
   CommittedLayerPainter(this.c, {this.background = const ui.Color(0xFFFFFFFF), this.images}) : super(repaint: c.committedTick);
   final SketchEditorController c;
   final ui.Color background;
   final SketchImageResolver? images;
 
+  void _live(ui.Canvas canvas) {
+    final s = c.liveSamples;
+    if (s.isEmpty || !c.liveStrokeInCommitted) return;
+    final el = se.inkElementFromDocumentSamples('live', s, brush: c.brush.toBrush(c.liveStrokeScale), color: c.brush.color, opacity: c.brush.effectiveOpacity);
+    if (el == null) return;
+    final sink = FlutterRenderSink(canvas, c.view);
+    sink.beginElement(el.id, el.frame.toAffine());
+    sink.drawPath(() => se.buildOutline(el.ink, el.brush), fill: el.color, alpha: el.opacity);
+    sink.endElement();
+  }
+
   @override
   void paint(ui.Canvas canvas, ui.Size size) {
-    canvas.drawRect(ui.Offset.zero & size, ui.Paint()..color = background);
     if (c.shouldServeProxy()) {
-      c.proxy.paint(canvas, c.view);
+      c.cache.paint(canvas, size, c.committedScene, c.view, paths: c.paths, images: images, transformOf: c.dragTransform, live: _live, background: background);
       c.proxyFrames++;
       return;
     }
+    canvas.drawRect(ui.Offset.zero & size, ui.Paint()..color = background);
     final v = c.view;
     final sink = FlutterRenderSink(canvas, v, paths: c.paths, images: images);
-    se.walkScene(c.committedScene, sink, options: se.RenderOptions(viewRect: v.visibleDocument(size.width, size.height), lodTolerance: c.lod.toleranceFor(v.scale)));
+    se.walkScene(c.committedScene, sink,
+        options:
+            se.RenderOptions(viewRect: v.visibleDocument(size.width, size.height), lodTolerance: c.lod.toleranceFor(v.scale), transformOf: c.dragTransform));
     c.vectorFrames++;
   }
 
@@ -675,7 +1010,7 @@ class CommittedLayerPainter extends CustomPainter {
   bool shouldRepaint(covariant CommittedLayerPainter old) => !identical(old.c, c) || old.background != background;
 }
 
-/// Selection boxes, the marquee, and the selected elements while they are being dragged.
+/// Selection outline and handles, the marquee, and the shape being created.
 class OverlayPainter extends CustomPainter {
   OverlayPainter(this.c, {this.accent = const ui.Color(0xFF3D5AFE)}) : super(repaint: c.overlayTick);
   final SketchEditorController c;
@@ -684,34 +1019,34 @@ class OverlayPainter extends CustomPainter {
   @override
   void paint(ui.Canvas canvas, ui.Size size) {
     final v = c.view;
-    if (c.dragging && c.selection.isNotEmpty) {
-      final (dx, dy) = c.dragOffset;
-      final moved = <String, se.Element>{};
-      for (final id in c.selection) {
-        final e = c.scene.element(id);
-        if (e == null) continue;
-        // Draw each selected top-level element at its document position plus the drag offset.
-        final a = c.scene.documentAffine(id);
-        moved[id] = e.withFrame(se.Frame(a.tx + dx, a.ty + dy, math.atan2(a.b, a.a)));
-        _collectChildren(c.scene, e, moved);
-      }
-      final ids = [for (final id in c.selection) if (moved.containsKey(id)) id];
-      se.walkScene(se.Scene(layers: [se.Layer(id: 'drag', elementIds: ids)], elements: moved), FlutterRenderSink(canvas, v, paths: c.paths));
+    final creating = c.creatingShape;
+    if (creating != null) {
+      se.walkScene(
+          se.Scene(layers: [
+            se.Layer(id: 'tmp', elementIds: [creating.id])
+          ], elements: {
+            creating.id: creating
+          }),
+          FlutterRenderSink(canvas, v));
     }
-    final b = c.selectionBounds;
-    if (b != null && c.selection.isNotEmpty) {
+    final f = c.selectionFrame;
+    if (f != null) {
       final (dx, dy) = c.dragging ? c.dragOffset : (0.0, 0.0);
-      final (l, t) = v.toScreen(b.left + dx, b.top + dy);
-      final (r, bt) = v.toScreen(b.right + dx, b.bottom + dy);
-      final rect = ui.Rect.fromLTRB(l, t, r, bt).inflate(4);
-      canvas.drawRect(rect, ui.Paint()..color = accent.withValues(alpha: 0.08));
-      canvas.drawRect(
-        rect,
-        ui.Paint()
-          ..style = ui.PaintingStyle.stroke
-          ..strokeWidth = 1.5
-          ..color = accent,
-      );
+      f.paint(canvas, v, accent, dx: dx, dy: dy, showHandles: !c.dragging);
+    } else {
+      // Locked selections: outline only.
+      final b = c.selectionBounds;
+      if (b != null && c.selection.isNotEmpty) {
+        final (l, t) = v.toScreen(b.left, b.top);
+        final (r, bt) = v.toScreen(b.right, b.bottom);
+        canvas.drawRect(
+          ui.Rect.fromLTRB(l, t, r, bt).inflate(4),
+          ui.Paint()
+            ..style = ui.PaintingStyle.stroke
+            ..strokeWidth = 1
+            ..color = accent.withValues(alpha: 0.6),
+        );
+      }
     }
     final m = c.marquee;
     if (m != null) {
@@ -726,18 +1061,6 @@ class OverlayPainter extends CustomPainter {
           ..strokeWidth = 1
           ..color = accent,
       );
-    }
-  }
-
-  void _collectChildren(se.Scene s, se.Element e, Map<String, se.Element> out) {
-    if (e is se.GroupElement) {
-      for (final c in e.childIds) {
-        final ce = s.element(c);
-        if (ce != null) {
-          out[c] = ce;
-          _collectChildren(s, ce, out);
-        }
-      }
     }
   }
 

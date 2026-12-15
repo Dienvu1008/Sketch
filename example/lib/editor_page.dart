@@ -220,7 +220,7 @@ class _EditorPageState extends State<EditorPage> {
         'note': 'provisional, not calibrated',
       },
       'brush': {'type': c.brush.type.name, 'width': c.brush.width, 'smoothing': c.brush.smoothing.name, 'pressureGamma': c.brush.pressureGamma},
-      'render': {'useProxy': c.useProxy, 'lodMaxDeviationPx': c.lod.maxDeviationPx, 'proxyFrames': c.proxyFrames, 'vectorFrames': c.vectorFrames, 'proxyCaptures': c.proxy.captures},
+      'render': {'useProxy': c.useProxy, 'lodMaxDeviationPx': c.lod.maxDeviationPx, 'proxyFrames': c.proxyFrames, 'vectorFrames': c.vectorFrames, 'cacheCaptures': c.cache.captures, 'cacheBytes': c.cache.bytes, 'mode': c.mode.name},
     };
   }
 
@@ -301,9 +301,9 @@ class _EditorPageState extends State<EditorPage> {
                     onChanged: (v) => upd(() => c.arbitration = with_(radius: () => v)),
                   ),
                 ),
-                SwitchListTile(title: const Text('Gesture bitmap proxy (large scenes only)'), value: c.useProxy, onChanged: (v) => upd(() {
+                SwitchListTile(title: const Text('Layered bitmap cache (large scenes only)'), value: c.useProxy, onChanged: (v) => upd(() {
                       c.useProxy = v;
-                      if (!v) c.proxy.invalidate();
+                      if (!v) c.cache.invalidate();
                     })),
                 ListTile(
                   title: const Text('EXPERIMENTAL level of detail (max deviation)'),
@@ -316,7 +316,7 @@ class _EditorPageState extends State<EditorPage> {
                     }),
                   ),
                 ),
-                Text('Render: ${c.proxyFrames} frames from the proxy, ${c.vectorFrames} from vectors, ${c.proxy.captures} captures, last input decision: ${c.lastInputDecision}'),
+                Text('Render: ${c.proxyFrames} frames from the layered cache, ${c.vectorFrames} from vectors, ${c.cache.captures} captures, last input decision: ${c.lastInputDecision}'),
               ]),
             );
           },

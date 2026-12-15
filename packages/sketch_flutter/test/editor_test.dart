@@ -27,9 +27,11 @@ void main() {
   void pen(WidgetTester t, int id, List<Offset> pts, {double p = 0.5, PointerDeviceKind kind = PointerDeviceKind.stylus, bool cancel = false}) {
     final o = canvasOrigin(t);
     final b = t.binding;
-    b.handlePointerEvent(PointerDownEvent(pointer: id, kind: kind, position: o + pts.first, pressure: p, pressureMin: 0, pressureMax: 1, timeStamp: Duration(milliseconds: stamp += 10)));
+    b.handlePointerEvent(PointerDownEvent(
+        pointer: id, kind: kind, position: o + pts.first, pressure: p, pressureMin: 0, pressureMax: 1, timeStamp: Duration(milliseconds: stamp += 10)));
     for (final q in pts.skip(1)) {
-      b.handlePointerEvent(PointerMoveEvent(pointer: id, kind: kind, position: o + q, pressure: p, pressureMin: 0, pressureMax: 1, timeStamp: Duration(milliseconds: stamp += 8)));
+      b.handlePointerEvent(PointerMoveEvent(
+          pointer: id, kind: kind, position: o + q, pressure: p, pressureMin: 0, pressureMax: 1, timeStamp: Duration(milliseconds: stamp += 8)));
     }
     if (cancel) {
       b.handlePointerEvent(PointerCancelEvent(pointer: id, kind: kind, position: o + pts.last, timeStamp: Duration(milliseconds: stamp += 8)));
@@ -74,12 +76,30 @@ void main() {
 
       final o = canvasOrigin(t);
       final b = t.binding;
-      b.handlePointerEvent(PointerDownEvent(pointer: 5, kind: PointerDeviceKind.stylus, position: o + const Offset(400, 100), pressure: 0.5, pressureMin: 0, pressureMax: 1, timeStamp: const Duration(seconds: 5)));
-      b.handlePointerEvent(PointerDownEvent(pointer: 6, kind: PointerDeviceKind.touch, position: o + const Offset(500, 400), timeStamp: const Duration(seconds: 5, milliseconds: 4)));
-      b.handlePointerEvent(PointerMoveEvent(pointer: 6, kind: PointerDeviceKind.touch, position: o + const Offset(540, 420), timeStamp: const Duration(seconds: 5, milliseconds: 8)));
-      b.handlePointerEvent(PointerMoveEvent(pointer: 5, kind: PointerDeviceKind.stylus, position: o + const Offset(450, 120), pressure: 0.5, pressureMin: 0, pressureMax: 1, timeStamp: const Duration(seconds: 5, milliseconds: 12)));
-      b.handlePointerEvent(PointerUpEvent(pointer: 6, kind: PointerDeviceKind.touch, position: o + const Offset(540, 420), timeStamp: const Duration(seconds: 5, milliseconds: 16)));
-      b.handlePointerEvent(PointerUpEvent(pointer: 5, kind: PointerDeviceKind.stylus, position: o + const Offset(460, 125), timeStamp: const Duration(seconds: 5, milliseconds: 20)));
+      b.handlePointerEvent(PointerDownEvent(
+          pointer: 5,
+          kind: PointerDeviceKind.stylus,
+          position: o + const Offset(400, 100),
+          pressure: 0.5,
+          pressureMin: 0,
+          pressureMax: 1,
+          timeStamp: const Duration(seconds: 5)));
+      b.handlePointerEvent(PointerDownEvent(
+          pointer: 6, kind: PointerDeviceKind.touch, position: o + const Offset(500, 400), timeStamp: const Duration(seconds: 5, milliseconds: 4)));
+      b.handlePointerEvent(PointerMoveEvent(
+          pointer: 6, kind: PointerDeviceKind.touch, position: o + const Offset(540, 420), timeStamp: const Duration(seconds: 5, milliseconds: 8)));
+      b.handlePointerEvent(PointerMoveEvent(
+          pointer: 5,
+          kind: PointerDeviceKind.stylus,
+          position: o + const Offset(450, 120),
+          pressure: 0.5,
+          pressureMin: 0,
+          pressureMax: 1,
+          timeStamp: const Duration(seconds: 5, milliseconds: 12)));
+      b.handlePointerEvent(PointerUpEvent(
+          pointer: 6, kind: PointerDeviceKind.touch, position: o + const Offset(540, 420), timeStamp: const Duration(seconds: 5, milliseconds: 16)));
+      b.handlePointerEvent(PointerUpEvent(
+          pointer: 5, kind: PointerDeviceKind.stylus, position: o + const Offset(460, 125), timeStamp: const Duration(seconds: 5, milliseconds: 20)));
       await t.pump();
       expect(strokes().length, 2);
       expect(c.view.ox, closeTo(before.ox + 60, 1e-9), reason: 'the palm did not pan');
@@ -225,9 +245,14 @@ void main() {
       await t.sendKeyEvent(LogicalKeyboardKey.delete);
       await t.pump();
       expect(strokes(), isEmpty);
+      // The tool bar scrolls horizontally; bring the button into view first.
+      await t.ensureVisible(find.byKey(const ValueKey('undo')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('undo')));
       await t.pump();
       expect(strokes().length, 1);
+      await t.ensureVisible(find.byKey(const ValueKey('tool-pen')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('tool-pen')));
       expect(c.tool, SketchTool.pen);
     });
@@ -331,32 +356,38 @@ void main() {
     });
   });
 
-  group('gesture proxy inside the editor', () {
-    testWidgets('serves only during a gesture, only for the captured scene; an edit invalidates it; the scene stays the truth', (t) async {
-      await pumpEditor(t, controller: SketchEditorController(proxyConfig: const ProxyConfig(minElements: 1 << 30)));
+  group('layered cache inside the editor', () {
+    testWidgets('serves once captured; additions at the live range keep it; edits outside invalidate it; the scene stays the truth', (t) async {
+      await pumpEditor(t, controller: SketchEditorController(proxyConfig: const ProxyConfig(minElements: 1, overscan: 0)));
       pen(t, 1, line(const Offset(100, 100), const Offset(300, 160)));
       await t.pump();
-      await t.runAsync(() => c.proxy.capture(scene: c.scene, view: c.view, viewport: c.viewport, pixelRatio: c.pixelRatio, paths: c.paths));
-      expect(c.shouldServeProxy(), isFalse, reason: 'no gesture running');
-      c.panBy(10, 0); // wheel/trackpad navigation counts as a gesture for 200 ms
+      expect(c.shouldServeProxy(), isFalse, reason: 'nothing captured yet');
+      await t.runAsync(c.captureNow);
+      expect(c.cache.hasImage, isTrue);
       expect(c.shouldServeProxy(), isTrue);
       c.resetRenderStats();
+      c.panBy(1, 0);
       await t.pump();
       expect(c.proxyFrames, 1);
       expect(c.vectorFrames, 0);
 
-      // Draw a stroke: committing it creates a new scene, so the bitmap is refused at once.
+      // A new stroke goes to the end of the active layer, which is the live range: the bitmap stays valid and the new
+      // stroke is drawn as a vector on top of it.
       pen(t, 2, line(const Offset(100, 300), const Offset(300, 260)));
       await t.pump();
-      c.panBy(10, 0);
+      expect(c.shouldServeProxy(), isTrue);
+      expect(c.cache.stateFor(c.scene)!.liveCount, 1);
+
+      // Removing the first stroke changes content inside the below bitmap: refused at once.
+      c.select([strokes().first.id]);
+      c.deleteSelection();
       expect(c.shouldServeProxy(), isFalse);
       c.resetRenderStats();
       await t.pump();
       expect(c.vectorFrames, 1);
-      // Hit testing and saving use the scene, which has both strokes.
-      expect(strokes().length, 2);
-      expect(se.decodeDocumentBinary(c.encode()).scene.elements.length, 2);
-      await t.pump(const Duration(milliseconds: 300));
+      expect(strokes().length, 1);
+      expect(se.decodeDocumentBinary(c.encode()).scene.elements.length, 1);
+      await t.runAsync(c.captureNow);
     });
 
     testWidgets('no bitmap is ever captured for small scenes (below minElements)', (t) async {
@@ -365,8 +396,8 @@ void main() {
         pen(t, i + 1, line(Offset(100, 100.0 + i * 20), Offset(300, 100.0 + i * 20)));
       }
       await t.pump(const Duration(milliseconds: 400));
-      expect(c.proxy.captures, 0);
-      expect(c.proxy.hasImage, isFalse);
+      expect(c.cache.captures, 0);
+      expect(c.cache.hasImage, isFalse);
     });
   });
 }

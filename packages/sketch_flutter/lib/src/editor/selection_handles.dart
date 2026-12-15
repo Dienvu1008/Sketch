@@ -1,0 +1,241 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:sketch_engine/sketch_engine.dart' as se;
+
+/// A handle under the pointer. [hx] and [hy] are -1, 0 or 1: the side of the box the handle sits on (0 = middle).
+/// A rotation handle has [isRotation] set and hx = hy = 0.
+class HandleHit {
+  const HandleHit(this.hx, this.hy, {this.isRotation = false});
+  final int hx, hy;
+  final bool isRotation;
+  bool get isCorner => hx != 0 && hy != 0;
+
+  @override
+  String toString() => isRotation ? 'HandleHit(rotate)' : 'HandleHit($hx, $hy)';
+}
+
+/// Handle geometry of a selection, in document space.
+///
+/// One element (not a group): an oriented box, the element's [se.geometryBox] in its local coordinates, so handles follow
+/// its rotation and resizing works along its own axes ([se.Transforms.resizeLocal]).
+/// Several elements or a group: the axis-aligned union of their document bounds, resized with [se.Transforms.scaleAbout]
+/// about the opposite handle (uniformly when something is rotated, because rigid frames cannot shear).
+class SelectionFrame {
+  SelectionFrame._(this.ids, this.box, this.toDocument, {required this.oriented});
+
+  /// Mouse and pen hover: handles are this many screen pixels from their centre.
+  static const double mouseRadius = 7;
+
+  /// Touch and stylus: a larger target (about 7 mm at 160 dpi baseline).
+  static const double touchRadius = 18;
+
+  /// Distance in screen pixels from the top edge to the rotation handle.
+  static const double rotationOffset = 28;
+
+  /// Visual size of a handle square, screen pixels.
+  static const double handleSize = 8;
+
+  final List<String> ids;
+
+  /// The box, in the coordinates [toDocument] maps from.
+  final se.Rect box;
+  final se.Affine toDocument;
+
+  /// True for a single element's own box (resizeLocal); false for a union of bounds (scaleAbout).
+  final bool oriented;
+
+  static SelectionFrame? of(se.Scene scene, List<String> ids) {
+    if (ids.isEmpty) return null;
+    if (ids.length == 1) {
+      final e = scene.element(ids.single);
+      if (e != null && e is! se.GroupElement) {
+        final b = se.geometryBox(e);
+        if (b != null && b.isFinite) return SelectionFrame._(ids, b, scene.documentAffine(e.id), oriented: true);
+      }
+    }
+    final u = se.Rect.unionAll([
+      for (final id in ids)
+        if (scene.documentBounds(id) case final b?) b
+    ]);
+    if (u == null || !u.isFinite) return null;
+    return SelectionFrame._(ids, u, se.Affine.identity, oriented: false);
+  }
+
+  /// Document position of the point at (hx, hy) on the box (-1 left/top, 0 middle, 1 right/bottom).
+  (double, double) pointAt(int hx, int hy) {
+    final x = hx < 0 ? box.left : (hx > 0 ? box.right : box.centerX);
+    final y = hy < 0 ? box.top : (hy > 0 ? box.bottom : box.centerY);
+    return toDocument.apply(x, y);
+  }
+
+  (double, double) get center => pointAt(0, 0);
+
+  /// Unit vector (document = screen direction; the view has no rotation) pointing away from the top edge.
+  (double, double) get _up {
+    final (ax, ay) = toDocument.apply(0, 0);
+    final (bx, by) = toDocument.apply(0, -1);
+    final dx = bx - ax, dy = by - ay;
+    final len = math.sqrt(dx * dx + dy * dy);
+    return len == 0 ? (0.0, -1.0) : (dx / len, dy / len);
+  }
+
+  /// Screen size of the box along its own axes.
+  (double, double) _screenSize(se.ViewTransform v) {
+    final (lx, ly) = pointAt(-1, 0);
+    final (rx, ry) = pointAt(1, 0);
+    final (tx, ty) = pointAt(0, -1);
+    final (bx, by) = pointAt(0, 1);
+    return (math.sqrt(_d2(lx, ly, rx, ry)) * v.scale, math.sqrt(_d2(tx, ty, bx, by)) * v.scale);
+  }
+
+  /// The handles shown and hit-tested at this view. Edge handles are left out when the box is too small on screen for
+  /// them to be told apart from the corners (and along a side of zero length, such as a horizontal line's height).
+  List<(int, int)> handles(se.ViewTransform v) {
+    final (w, h) = _screenSize(v);
+    final out = <(int, int)>[];
+    for (final hy in const [-1, 0, 1]) {
+      for (final hx in const [-1, 0, 1]) {
+        if (hx == 0 && hy == 0) continue;
+        if (hx == 0 && w < 3 * handleSize) continue;
+        if (hy == 0 && h < 3 * handleSize) continue;
+        out.add((hx, hy));
+      }
+    }
+    return out;
+  }
+
+  (double, double) rotationHandleScreen(se.ViewTransform v) {
+    final (x, y) = v.toScreen(pointAt(0, -1).$1, pointAt(0, -1).$2);
+    final (ux, uy) = _up;
+    return (x + ux * rotationOffset, y + uy * rotationOffset);
+  }
+
+  /// The handle at screen point ([sx], [sy]), or null. The rotation handle wins, then corners, then edges; among equals
+  /// the nearest wins.
+  HandleHit? hitHandle(se.ViewTransform v, double sx, double sy, {bool touch = false}) {
+    final r = touch ? touchRadius : mouseRadius;
+    final (rx, ry) = rotationHandleScreen(v);
+    if (_d2(rx, ry, sx, sy) <= r * r) return const HandleHit(0, 0, isRotation: true);
+    HandleHit? best;
+    var bestD = double.infinity;
+    var bestCorner = false;
+    for (final (hx, hy) in handles(v)) {
+      final (dx, dy) = pointAt(hx, hy);
+      final (px, py) = v.toScreen(dx, dy);
+      final d = _d2(px, py, sx, sy);
+      if (d > r * r) continue;
+      final corner = hx != 0 && hy != 0;
+      if ((corner && !bestCorner) || (corner == bestCorner && d < bestD)) {
+        best = HandleHit(hx, hy);
+        bestD = d;
+        bestCorner = corner;
+      }
+    }
+    return best;
+  }
+
+  static double _d2(double ax, double ay, double bx, double by) => (ax - bx) * (ax - bx) + (ay - by) * (ay - by);
+
+  /// Draws the outline and, with [showHandles], the handles. ([dx], [dy]) is a document offset (a drag in progress).
+  void paint(ui.Canvas canvas, se.ViewTransform v, ui.Color accent, {double dx = 0, double dy = 0, bool showHandles = true}) {
+    ui.Offset scr(int hx, int hy) {
+      final (x, y) = pointAt(hx, hy);
+      final (px, py) = v.toScreen(x + dx, y + dy);
+      return ui.Offset(px, py);
+    }
+
+    final line = ui.Paint()
+      ..style = ui.PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = accent;
+    final outline = ui.Path()..addPolygon([scr(-1, -1), scr(1, -1), scr(1, 1), scr(-1, 1)], true);
+    canvas.drawPath(outline, line);
+    if (!showHandles) return;
+
+    final top = scr(0, -1);
+    final (rx, ry) = rotationHandleScreen(v);
+    final rot = ui.Offset(rx + dx * v.scale, ry + dy * v.scale);
+    canvas.drawLine(top, rot, line);
+    final fill = ui.Paint()..color = const ui.Color(0xFFFFFFFF);
+    canvas.drawCircle(rot, handleSize / 2 + 1, fill);
+    canvas.drawCircle(rot, handleSize / 2 + 1, line);
+    for (final (hx, hy) in handles(v)) {
+      final r = ui.Rect.fromCenter(center: scr(hx, hy), width: handleSize, height: handleSize);
+      canvas.drawRect(r, fill);
+      canvas.drawRect(r, line);
+    }
+  }
+
+  /// Rotation about the box centre by the angle swept from [startDoc] to [curDoc]. With [snap], the resulting angle of a
+  /// single element (or the swept angle of a multi-selection) is a multiple of 15 degrees. Null when nothing changes.
+  se.Operation? rotateOp(se.Scene scene, HandleHit h, (double, double) startDoc, (double, double) curDoc, {bool snap = false}) {
+    final (cx, cy) = center;
+    final a0 = math.atan2(startDoc.$2 - cy, startDoc.$1 - cx);
+    final a1 = math.atan2(curDoc.$2 - cy, curDoc.$1 - cx);
+    var delta = a1 - a0;
+    if (snap) {
+      const step = math.pi / 12;
+      final base = oriented ? (scene.element(ids.single)?.frame.rotation ?? 0) : 0.0;
+      delta = ((base + delta) / step).round() * step - base;
+    }
+    if (delta.abs() < 1e-9) return null;
+    return se.Transforms.rotate(scene, ids, delta, cx, cy);
+  }
+
+  /// Resize that puts handle [h] at [curDoc]. With [proportional] (or for a multi-selection containing rotated content)
+  /// the aspect ratio is kept. Throws [se.OperationRejected] when the box would flip or vanish; null when nothing changes.
+  se.Operation? resizeOp(se.Scene scene, HandleHit h, (double, double) curDoc, {bool proportional = false}) {
+    if (h.isRotation) return null;
+    if (oriented) {
+      final inv = toDocument.invert();
+      if (inv == null) return null;
+      final (lx, ly) = inv.apply(curDoc.$1, curDoc.$2);
+      var l = box.left, t = box.top, r = box.right, b = box.bottom;
+      if (h.hx > 0) r = lx;
+      if (h.hx < 0) l = lx;
+      if (h.hy > 0) b = ly;
+      if (h.hy < 0) t = ly;
+      if (proportional && h.isCorner && box.width > 0 && box.height > 0) {
+        final s = math.max((r - l) / box.width, (b - t) / box.height);
+        final w = box.width * s, hh = box.height * s;
+        if (h.hx > 0) {
+          r = l + w;
+        } else {
+          l = r - w;
+        }
+        if (h.hy > 0) {
+          b = t + hh;
+        } else {
+          t = b - hh;
+        }
+      }
+      // A zero-length side (a straight line) cannot be scaled; keep it where it is.
+      if (box.width < 1e-9) (l, r) = (box.left, box.right);
+      if (box.height < 1e-9) (t, b) = (box.top, box.bottom);
+      final target = se.Rect(l, t, r, b);
+      if (target == box) return null;
+      if ((box.width > 0 && target.width <= 0) || (box.height > 0 && target.height <= 0)) throw se.OperationRejected('the box would flip');
+      return se.Transforms.resizeLocal(scene, ids.single, target);
+    }
+    final w = box.width, hh = box.height;
+    double fx = 1, fy = 1;
+    final px = h.hx > 0 ? box.left : (h.hx < 0 ? box.right : box.centerX);
+    final py = h.hy > 0 ? box.top : (h.hy < 0 ? box.bottom : box.centerY);
+    if (h.hx != 0 && w > 0) fx = (h.hx > 0 ? curDoc.$1 - box.left : box.right - curDoc.$1) / w;
+    if (h.hy != 0 && hh > 0) fy = (h.hy > 0 ? curDoc.$2 - box.top : box.bottom - curDoc.$2) / hh;
+    if (!(fx > 0 && fy > 0)) throw se.OperationRejected('the box would flip');
+    se.Operation uniform() {
+      final s = h.isCorner ? math.max(fx, fy) : (h.hx != 0 ? fx : fy);
+      return se.Transforms.scaleAbout(scene, ids, s, s, px, py);
+    }
+
+    if (fx == 1 && fy == 1) return null;
+    if (proportional) return uniform();
+    try {
+      return se.Transforms.scaleAbout(scene, ids, fx, fy, px, py);
+    } on se.OperationRejected {
+      return uniform();
+    }
+  }
+}

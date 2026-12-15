@@ -17,4 +17,5 @@ export 'src/samples.dart';
 export 'src/sha256.dart';
 export 'src/svg.dart';
 export 'src/text.dart';
+export 'src/transform.dart';
 export 'src/validate.dart';

@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:sketch_engine/sketch_engine.dart' as se;
 
 import '../pointer_adapter.dart';
 import '../scene_painter.dart';
@@ -33,6 +34,8 @@ class _SketchCanvasState extends State<SketchCanvas> {
 
   void _pointer(PointerEvent e) {
     if (e is PointerDownEvent && !_focus.hasFocus) _focus.requestFocus();
+    // Read Shift with every event, so pressing or releasing it during a drag takes effect on the next move.
+    c.constrain = HardwareKeyboard.instance.isShiftPressed;
     c.handlePointer(toPointerSample(e));
   }
 
@@ -61,8 +64,9 @@ class _SketchCanvasState extends State<SketchCanvas> {
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent e) {
-    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     final k = HardwareKeyboard.instance;
+    c.constrain = k.isShiftPressed;
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     final mod = k.isControlPressed || k.isMetaPressed;
     final key = e.logicalKey;
     if (mod && key == LogicalKeyboardKey.keyZ) {
@@ -76,6 +80,15 @@ class _SketchCanvasState extends State<SketchCanvas> {
     if (mod && key == LogicalKeyboardKey.keyA) {
       c.tool = SketchTool.select;
       c.selectAll();
+      return KeyEventResult.handled;
+    }
+    if (mod && key == LogicalKeyboardKey.keyD) {
+      c.duplicateSelection();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.bracketRight || key == LogicalKeyboardKey.bracketLeft) {
+      final up = key == LogicalKeyboardKey.bracketRight;
+      c.zOrder(mod ? (up ? se.ZOrder.toFront : se.ZOrder.toBack) : (up ? se.ZOrder.forward : se.ZOrder.backward));
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.delete || key == LogicalKeyboardKey.backspace) {
@@ -97,6 +110,18 @@ class _SketchCanvasState extends State<SketchCanvas> {
     };
     if (tool != null) {
       c.tool = tool;
+      return KeyEventResult.handled;
+    }
+    final shape = switch (key) {
+      LogicalKeyboardKey.keyR => se.ShapeKind.rectangle,
+      LogicalKeyboardKey.keyO => se.ShapeKind.ellipse,
+      LogicalKeyboardKey.keyL => se.ShapeKind.line,
+      LogicalKeyboardKey.keyA => se.ShapeKind.arrow,
+      _ => null,
+    };
+    if (shape != null) {
+      c.shape = c.shape.copyWith(kind: shape);
+      c.tool = SketchTool.shape;
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.digit0) {

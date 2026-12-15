@@ -3,7 +3,7 @@ import 'package:sketch_engine/sketch_engine.dart' as se;
 
 import 'editor_controller.dart';
 
-/// A compact tool bar: tools, brush type, color, width, opacity, undo, redo, delete selection, fit, layers.
+/// A compact tool bar: mode, tools, shapes, brush type, color, width, opacity, undo, redo, object commands, fit, layers.
 /// It only calls the controller; hosts can replace it entirely.
 class SketchToolbar extends StatelessWidget {
   const SketchToolbar({super.key, required this.controller, this.palette = defaultPalette, this.vertical = false});
@@ -28,11 +28,58 @@ class SketchToolbar extends StatelessWidget {
               icon: Icon(icon),
               onPressed: () => c.tool = t,
             );
-        final items = <Widget>[
+        final sh = c.shape;
+        final whiteboard = c.mode == EditorMode.whiteboard;
+        final hasSel = c.selection.isNotEmpty;
+        final shapeTool = PopupMenuButton<se.ShapeKind>(
+          key: const ValueKey('tool-shape'),
+          tooltip: 'Shape:  (R, O, L, A)',
+          initialValue: sh.kind,
+          icon: Icon(_shapeIcon(sh.kind), color: c.tool == SketchTool.shape ? Theme.of(context).colorScheme.primary : null),
+          onSelected: (k) {
+            c.shape = sh.copyWith(kind: k);
+            c.tool = SketchTool.shape;
+          },
+          itemBuilder: (_) => [
+            for (final k in _shapeKinds)
+              PopupMenuItem(key: ValueKey('shape-'), value: k, child: Row(children: [Icon(_shapeIcon(k)), const SizedBox(width: 8), Text(_shapeName(k))])),
+          ],
+        );
+        final tools = <Widget>[
           tool(SketchTool.pen, Icons.edit, 'Pen', 'P'),
           tool(SketchTool.eraser, Icons.auto_fix_normal, 'Stroke eraser', 'E'),
-          tool(SketchTool.select, Icons.near_me_outlined, 'Select and move', 'V'),
+          tool(SketchTool.select, Icons.near_me_outlined, 'Select and transform', 'V'),
+          shapeTool,
           tool(SketchTool.pan, Icons.pan_tool_outlined, 'Pan', 'H'),
+        ];
+        final items = <Widget>[
+          IconButton(
+            key: const ValueKey('mode'),
+            tooltip: whiteboard ? 'Whiteboard mode (switch to Sketch)' : 'Sketch mode (switch to Whiteboard)',
+            icon: Icon(whiteboard ? Icons.dashboard_outlined : Icons.gesture),
+            onPressed: () => c.mode = whiteboard ? EditorMode.sketch : EditorMode.whiteboard,
+          ),
+          const _Gap(),
+          // Whiteboard puts select and shapes first; the data and tools are the same.
+          if (whiteboard) ...[tools[2], tools[3], tools[0], tools[1], tools[4]] else ...tools,
+          PopupMenuButton<ShapeFill>(
+            key: const ValueKey('shape-fill'),
+            tooltip: 'Shape fill: ',
+            initialValue: sh.fill,
+            icon: Icon(
+                switch (sh.fill) { ShapeFill.none => Icons.format_color_reset, ShapeFill.light => Icons.opacity, ShapeFill.solid => Icons.format_color_fill }),
+            onSelected: (f) => c.shape = sh.copyWith(fill: f),
+            itemBuilder: (_) => [for (final f in ShapeFill.values) PopupMenuItem(key: ValueKey('fill-'), value: f, child: Text(f.name))],
+          ),
+          if (sh.kind == se.ShapeKind.polygon)
+            PopupMenuButton<int>(
+              key: const ValueKey('polygon-sides'),
+              tooltip: 'Polygon sides: ',
+              initialValue: sh.polygonSides,
+              icon: Text(''),
+              onSelected: (n) => c.shape = sh.copyWith(polygonSides: n),
+              itemBuilder: (_) => [for (var n = 3; n <= 12; n++) PopupMenuItem(value: n, child: Text('yaml sides'))],
+            ),
           const _Gap(),
           PopupMenuButton<se.BrushType>(
             key: const ValueKey('brush-type'),
@@ -40,7 +87,9 @@ class SketchToolbar extends StatelessWidget {
             initialValue: b.type,
             icon: Icon(_brushIcon(b.type)),
             onSelected: (v) => c.brush = b.copyWith(type: v),
-            itemBuilder: (_) => [for (final t in se.BrushType.values) PopupMenuItem(value: t, child: Row(children: [Icon(_brushIcon(t)), const SizedBox(width: 8), Text(t.name)]))],
+            itemBuilder: (_) => [
+              for (final t in se.BrushType.values) PopupMenuItem(value: t, child: Row(children: [Icon(_brushIcon(t)), const SizedBox(width: 8), Text(t.name)]))
+            ],
           ),
           for (final col in palette)
             InkWell(
@@ -62,7 +111,8 @@ class SketchToolbar extends StatelessWidget {
           const _Gap(),
           _Labeled(
             label: 'Width ${b.width.toStringAsFixed(1)}',
-            child: Slider(key: const ValueKey('brush-width'), min: 0.5, max: 40, value: b.width.clamp(0.5, 40), onChanged: (v) => c.brush = b.copyWith(width: v)),
+            child:
+                Slider(key: const ValueKey('brush-width'), min: 0.5, max: 40, value: b.width.clamp(0.5, 40), onChanged: (v) => c.brush = b.copyWith(width: v)),
           ),
           _Labeled(
             label: 'Opacity ${(b.opacity * 100).round()} %',
@@ -71,7 +121,42 @@ class SketchToolbar extends StatelessWidget {
           const _Gap(),
           IconButton(key: const ValueKey('undo'), tooltip: 'Undo (Ctrl+Z)', icon: const Icon(Icons.undo), onPressed: c.canUndo ? c.undo : null),
           IconButton(key: const ValueKey('redo'), tooltip: 'Redo (Ctrl+Y)', icon: const Icon(Icons.redo), onPressed: c.canRedo ? c.redo : null),
-          IconButton(key: const ValueKey('delete'), tooltip: 'Delete selection (Del)', icon: const Icon(Icons.delete_outline), onPressed: c.selection.isEmpty ? null : c.deleteSelection),
+          IconButton(
+              key: const ValueKey('delete'),
+              tooltip: 'Delete selection (Del)',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: c.selection.isEmpty ? null : c.deleteSelection),
+          IconButton(
+              key: const ValueKey('duplicate'),
+              tooltip: 'Duplicate (Ctrl+D)',
+              icon: const Icon(Icons.copy_all_outlined),
+              onPressed: hasSel ? c.duplicateSelection : null),
+          PopupMenuButton<se.ZOrder>(
+            key: const ValueKey('z-order'),
+            tooltip: 'Arrange ([ ], Ctrl+[ ])',
+            enabled: hasSel,
+            icon: const Icon(Icons.flip_to_front),
+            onSelected: c.zOrder,
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: se.ZOrder.toFront, child: Text('Bring to front')),
+              PopupMenuItem(value: se.ZOrder.forward, child: Text('Bring forward')),
+              PopupMenuItem(value: se.ZOrder.backward, child: Text('Send backward')),
+              PopupMenuItem(value: se.ZOrder.toBack, child: Text('Send to back')),
+            ],
+          ),
+          PopupMenuButton<Object>(
+            key: const ValueKey('align'),
+            tooltip: 'Align and distribute',
+            enabled: c.selection.length > 1,
+            icon: const Icon(Icons.align_horizontal_left),
+            onSelected: (v) => v is se.AlignMode ? c.align(v) : c.distribute(horizontal: v == 'h'),
+            itemBuilder: (_) => [
+              for (final m in se.AlignMode.values) PopupMenuItem<Object>(key: ValueKey('align-'), value: m, child: Text('Align ')),
+              const PopupMenuDivider(),
+              const PopupMenuItem<Object>(value: 'h', child: Text('Distribute horizontally')),
+              const PopupMenuItem<Object>(value: 'v', child: Text('Distribute vertically')),
+            ],
+          ),
           IconButton(key: const ValueKey('fit'), tooltip: 'Fit to content (1)', icon: const Icon(Icons.fit_screen), onPressed: c.fitToContent),
           IconButton(key: const ValueKey('zoom-100'), tooltip: 'Zoom to 100 % (0)', icon: const Icon(Icons.crop_free), onPressed: c.resetZoom),
           IconButton(key: const ValueKey('layers'), tooltip: 'Layers', icon: const Icon(Icons.layers_outlined), onPressed: () => showLayersSheet(context, c)),
@@ -85,6 +170,38 @@ class SketchToolbar extends StatelessWidget {
       },
     );
   }
+
+  static const _shapeKinds = [
+    se.ShapeKind.rectangle,
+    se.ShapeKind.roundedRectangle,
+    se.ShapeKind.ellipse,
+    se.ShapeKind.triangle,
+    se.ShapeKind.polygon,
+    se.ShapeKind.line,
+    se.ShapeKind.arrow
+  ];
+
+  static String _shapeName(se.ShapeKind k) => switch (k) {
+        se.ShapeKind.rectangle => 'Rectangle',
+        se.ShapeKind.roundedRectangle => 'Rounded rectangle',
+        se.ShapeKind.ellipse => 'Ellipse',
+        se.ShapeKind.triangle => 'Triangle',
+        se.ShapeKind.polygon => 'Polygon',
+        se.ShapeKind.line => 'Line',
+        se.ShapeKind.arrow => 'Arrow',
+        se.ShapeKind.freeform => 'Freeform',
+      };
+
+  static IconData _shapeIcon(se.ShapeKind k) => switch (k) {
+        se.ShapeKind.rectangle => Icons.crop_square,
+        se.ShapeKind.roundedRectangle => Icons.rounded_corner,
+        se.ShapeKind.ellipse => Icons.circle_outlined,
+        se.ShapeKind.triangle => Icons.change_history,
+        se.ShapeKind.polygon => Icons.pentagon_outlined,
+        se.ShapeKind.line => Icons.horizontal_rule,
+        se.ShapeKind.arrow => Icons.arrow_right_alt,
+        se.ShapeKind.freeform => Icons.timeline,
+      };
 
   static IconData _brushIcon(se.BrushType t) => switch (t) {
         se.BrushType.pen => Icons.edit,
@@ -107,7 +224,8 @@ class _Labeled extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
         width: 150,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [Text(label, style: Theme.of(context).textTheme.labelSmall), SizedBox(height: 30, child: child)]),
+        child:
+            Column(mainAxisSize: MainAxisSize.min, children: [Text(label, style: Theme.of(context).textTheme.labelSmall), SizedBox(height: 30, child: child)]),
       );
 }
 
@@ -118,7 +236,10 @@ Future<void> showLayersSheet(BuildContext context, SketchEditorController c) => 
         listenable: c,
         builder: (context, _) => SafeArea(
           child: ListView(shrinkWrap: true, children: [
-            ListTile(title: const Text('Layers'), trailing: TextButton.icon(key: const ValueKey('add-layer'), onPressed: c.addLayer, icon: const Icon(Icons.add), label: const Text('Add layer'))),
+            ListTile(
+                title: const Text('Layers'),
+                trailing:
+                    TextButton.icon(key: const ValueKey('add-layer'), onPressed: c.addLayer, icon: const Icon(Icons.add), label: const Text('Add layer'))),
             for (final l in c.scene.layers.reversed)
               ListTile(
                 key: ValueKey('layer-${l.id}'),
@@ -128,8 +249,14 @@ Future<void> showLayersSheet(BuildContext context, SketchEditorController c) => 
                 subtitle: Text('${l.elementIds.length} elements'),
                 onTap: () => c.activeLayerId = l.id,
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  IconButton(tooltip: l.visible ? 'Hide' : 'Show', icon: Icon(l.visible ? Icons.visibility : Icons.visibility_off), onPressed: () => c.setLayerVisible(l.id, !l.visible)),
-                  IconButton(tooltip: l.locked ? 'Unlock' : 'Lock', icon: Icon(l.locked ? Icons.lock : Icons.lock_open), onPressed: () => c.setLayerLocked(l.id, !l.locked)),
+                  IconButton(
+                      tooltip: l.visible ? 'Hide' : 'Show',
+                      icon: Icon(l.visible ? Icons.visibility : Icons.visibility_off),
+                      onPressed: () => c.setLayerVisible(l.id, !l.visible)),
+                  IconButton(
+                      tooltip: l.locked ? 'Unlock' : 'Lock',
+                      icon: Icon(l.locked ? Icons.lock : Icons.lock_open),
+                      onPressed: () => c.setLayerLocked(l.id, !l.locked)),
                 ]),
               ),
           ]),
