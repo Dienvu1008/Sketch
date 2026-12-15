@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'bench.dart';
+import 'editor_page.dart';
+import 'proxy_bench.dart';
 import 'sketch_page.dart';
 
 // Run the benchmark unattended (profile build):
@@ -20,7 +22,7 @@ class ExampleApp extends StatelessWidget {
       title: 'Sketch engine example',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
-      home: _auto == 'bench' ? BenchPage(auto: true, outPath: _out.isEmpty ? null : _out, suite: _suite) : const _Home(),
+      home: _auto == 'bench' ? (_suite == 'proxy' ? ProxyBenchPage(auto: true, outPath: _out.isEmpty ? null : _out) : BenchPage(auto: true, outPath: _out.isEmpty ? null : _out, suite: _suite)) : const _Home(),
     );
   }
 }
@@ -34,16 +36,29 @@ class _Home extends StatelessWidget {
       appBar: AppBar(title: const Text('Sketch engine example')),
       body: ListView(children: [
         ListTile(
+          key: const ValueKey('home-editor'),
+          leading: const Icon(Icons.gesture),
+          title: const Text('Freehand editor'),
+          subtitle: const Text('Draw, select, erase, layers, save and open SKCH, export diagnostics'),
+          onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const EditorPage())),
+        ),
+        ListTile(
           leading: const Icon(Icons.draw),
           title: const Text('Sketch: pen, mouse, touch, undo, export'),
-          subtitle: const Text('Manual testing and the device checklist'),
+          subtitle: const Text('Input lab: arbitration decisions and the pressure probe'),
           onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SketchPage())),
         ),
         ListTile(
           leading: const Icon(Icons.speed),
-          title: const Text('Benchmark'),
+          title: const Text('Benchmark (S2 rendering)'),
           subtitle: const Text('Use a profile build for meaningful numbers'),
           onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const BenchPage())),
+        ),
+        ListTile(
+          leading: const Icon(Icons.layers),
+          title: const Text('Benchmark (S3 gesture proxy)'),
+          subtitle: const Text('Profile build; the report goes to the clipboard'),
+          onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const ProxyBenchPage())),
         ),
       ]),
     );

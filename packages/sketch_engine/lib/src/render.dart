@@ -57,17 +57,19 @@ abstract interface class RenderSink {
 }
 
 class RenderOptions {
-  const RenderOptions({this.viewRect, this.lodSpacing = 0, this.includeHiddenLayers = false, this.minElementExtent = 0});
+  const RenderOptions({this.viewRect, this.lodTolerance = 0, this.includeHiddenLayers = false, this.minElementExtent = 0});
 
   /// Only elements whose document bounds overlap this rectangle are drawn (null: everything).
   final Rect? viewRect;
 
-  /// Document-unit spacing below which stroke samples are dropped for drawing (see [buildOutline]).
-  final double lodSpacing;
+  /// Maximum geometric deviation, in document units, allowed when simplifying strokes for drawing at low zoom (see
+  /// [buildOutline]). 0 draws full-fidelity geometry, which is what exports use.
+  final double lodTolerance;
   final bool includeHiddenLayers;
 
-  /// Elements whose document-space bounding box is smaller than this in both directions are skipped and counted in
-  /// [WalkStats.tiny]. A low-zoom policy (a stroke under a pixel on screen contributes almost nothing); off by default.
+  /// EXPERIMENTAL. Elements whose document-space bounding box is smaller than this in both directions are skipped and
+  /// counted in [WalkStats.tiny]. It removes small marks entirely, so no policy in this package uses it; keep it 0 for
+  /// anything a user can see. Off by default.
   final double minElementExtent;
 }
 
@@ -115,8 +117,8 @@ void _walk(Scene scene, Element? e, Affine parent, double alpha, RenderSink sink
   sink.beginElement(e.id, affine);
   switch (e) {
     case InkStrokeElement():
-      final lod = o.lodSpacing;
-      sink.drawPath(() => buildOutline(e.ink, e.brush, scaleX: e.scaleX, scaleY: e.scaleY, lodSpacing: lod), cacheKey: e, lod: lod, fill: e.color, alpha: alpha * e.opacity);
+      final lod = o.lodTolerance;
+      sink.drawPath(() => buildOutline(e.ink, e.brush, scaleX: e.scaleX, scaleY: e.scaleY, lodTolerance: lod), cacheKey: e, lod: lod, fill: e.color, alpha: alpha * e.opacity);
     case ShapeElement():
       final closed = e.kind != ShapeKind.line && e.kind != ShapeKind.arrow && !(e.kind == ShapeKind.freeform && e.fill == null);
       sink.drawPath(

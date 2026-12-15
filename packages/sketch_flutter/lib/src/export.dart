@@ -54,7 +54,7 @@ Future<SketchImageExport> renderSceneImage(
   if (background != null) canvas.drawRect(ui.Rect.fromLTWH(0, 0, pw.toDouble(), ph.toDouble()), ui.Paint()..color = background);
   final warnings = <String>[];
   final sink = FlutterRenderSink(canvas, view, images: images, warnings: warnings);
-  se.walkScene(scene, sink, options: se.RenderOptions(viewRect: r, lodSpacing: options.lodSpacing, includeHiddenLayers: options.includeHiddenLayers));
+  se.walkScene(scene, sink, options: se.RenderOptions(viewRect: r, lodTolerance: options.lodTolerance, includeHiddenLayers: options.includeHiddenLayers));
   final pic = rec.endRecording();
   final img = await pic.toImage(pw, ph);
   pic.dispose();

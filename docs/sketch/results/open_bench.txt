@@ -1,0 +1,6 @@
+open_bench 2026-12-15T11:26:30.928409  windows "Windows 11 Pro" 10.0 (Build 26300)  cpus=12
+Synthetic scenes (benchmark/gen.dart), AOT, best of 5 unless noted. Times in ms. "open" never decodes samples.
+ strokes    samples  file MB  struct KB |  open +CRC    (crc  struct  table)  open -CRC |  1 stroke us  1 stroke no-CRC us | 900 strokes  all strokes  whole doc |  save (encode)
+    1000      98765     2.80        247 |       10.0     9.0     1.9     0.0        1.5 |           15                   7 |        12.0         13.4       27.6 |           25.1
+   10000     998231    28.27       2495 |      103.1    86.4    19.2     0.1       19.4 |           31                  32 |        13.0        137.8      305.0 |          284.2
+   50000    1500833    51.54      12559 |      296.5   157.6   154.8     1.5      149.6 |           96                  63 |         3.9        217.5      739.7 |          753.8

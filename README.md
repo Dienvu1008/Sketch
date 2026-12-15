@@ -1,18 +1,18 @@
 # Sketch
 
-Local-first vector sketch and whiteboard engine for Flutter: a pure Dart engine and a Flutter renderer. Status: phases S0 to S2 done (audit, spikes, engine foundation). Not a finished editor: no toolbar, no text editing UI, no LifeFlow integration.
+Local-first vector sketch and whiteboard engine for Flutter: a pure Dart engine and a Flutter renderer. Status: phases S0 to S3 done (audit, spikes, engine foundation, gesture proxy, first Freehand Editor). Not yet a whiteboard: no text editing, images or connectors, and no LifeFlow integration. Device behavior (pressure, palm, Android performance) is unvalidated.
 
 | Path | What |
 |---|---|
 | `packages/sketch_engine` | Pure Dart. Scene model, raw stroke samples, outline geometry and corner-preserving smoothing, operations with undo/redo, validation, JSON and binary codecs, SVG export, hit testing, input policy. Imports only `dart:core/math/convert/typed_data/collection`. |
-| `packages/sketch_flutter` | Flutter. Render sink, scene and live-stroke painters, PNG export, pointer adapter. |
-| `example` | Manual-testing app (Windows, Android) and the benchmark runner. |
+| `packages/sketch_flutter` | Flutter. Render sink, painters, PNG export, pointer adapter, gesture bitmap proxy, and the editor: `SketchEditorController`, `SketchCanvas`, `SketchToolbar`. |
+| `example` | Freehand editor host (save and open SKCH, unsaved-change guard, diagnostics export), input lab, benchmark runners. Uses `path_provider` (example only). |
 | `spikes/s1` | Throwaway S1 spike code. Never imported by packages. |
-| `tools` | `check_engine_purity.dart`, `check_all.ps1` (analyzers + tests + purity). |
+| `tools` | `check_engine_purity.dart`, `check_boundaries.dart`, `check_all.ps1` (purity, boundaries, analyzers, tests). |
 | `docs` | `sketch/` reports and results, `adr/` decisions. |
 
-Read next: `docs/sketch/S2-implementation-report.md`.
+Read next: `docs/sketch/S3-implementation-report.md` (then S2, S1, S0).
 
 Checks: `powershell -File tools/check_all.ps1`. Benchmarks: see the report, section 10.
 
-LifeFlow test numbers quoted in S0 come from the Flowchart F0 report. They are historical, not a new baseline. A fresh baseline must be run and recorded before LifeFlow is modified for Sketch integration. LifeFlow is not touched during S1 or S2. Nothing is committed, pushed or published.
+LifeFlow test numbers quoted in S0 come from the Flowchart F0 report. They are historical, not a new baseline. A fresh baseline must be run and recorded before LifeFlow is modified for Sketch integration. LifeFlow is not touched during S1, S2 or S3. Nothing is committed, pushed or published.

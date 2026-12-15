@@ -116,7 +116,7 @@ SvgExport exportSvg(
   if (background != null) {
     sink.sb.write('<rect x="${_n(r.left)}" y="${_n(r.top)}" width="${_n(r.width)}" height="${_n(r.height)}" fill="${_hex(background)}" fill-opacity="${_n(_a(background))}"/>');
   }
-  walkScene(scene, sink, options: RenderOptions(viewRect: r, lodSpacing: options.lodSpacing, includeHiddenLayers: options.includeHiddenLayers));
+  walkScene(scene, sink, options: RenderOptions(viewRect: r, lodTolerance: options.lodTolerance, includeHiddenLayers: options.includeHiddenLayers));
   sink.sb.write('</svg>');
   if (sink._fonts.isNotEmpty) {
     warnings.add('fonts are referenced by name and not embedded: ${(sink._fonts.toList()..sort()).join(', ')}');

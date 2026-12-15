@@ -36,3 +36,7 @@ From `docs/sketch/device-checklist.md`: record per kind the distinct raw pressur
 ## Tests
 
 14 arbitration tests in the engine (all rules, third finger, lifting a finger without a jump, defaults, grace on and off, radius threshold inert unless set, cancel, stray events, unknown kinds), adapter tests, an integration test that runs a synthetic stylus stream through adapter, arbiter and recorder and checks the stored samples, and four example-app tests driving pointer events through the whole page (pen plus ignored palm, finger pan, mouse draw, wheel zoom, eraser with undo and cancel).
+
+## S3 update (status unchanged: Proposed)
+
+The editor uses this pipeline unchanged: the adapter, then the arbiter, then the recorder. Defaults are still the conservative ones (no grace period, no contact-radius rule). The example app exposes the provisional rules only under "Provisional settings", and its diagnostics export records which settings were active. No device data has arrived, so nothing here is validated.

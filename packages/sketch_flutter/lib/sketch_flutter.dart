@@ -1,7 +1,11 @@
 /// Flutter renderer, pointer adapter and image export for sketch_engine scenes.
 library;
 
+export 'src/editor/editor_controller.dart';
+export 'src/editor/editor_toolbar.dart';
+export 'src/editor/sketch_canvas.dart';
 export 'src/export.dart';
 export 'src/flutter_sink.dart';
+export 'src/gesture_proxy.dart';
 export 'src/pointer_adapter.dart';
 export 'src/scene_painter.dart';

@@ -22,3 +22,7 @@
 ## Rejected
 
 Taking a widget screenshot for export (viewport dependent, resolution capped by the screen); one set of draw code per format (drift between PNG and SVG); building all paths eagerly (10,000 strokes cost 285 ms cold, S1).
+
+## S3 update
+
+The editor's committed layer (CommittedLayerPainter) uses the same walker and sink. A test checks that its pixels equal enderSceneImage at the same view (mean difference below 0.01, no pixel off by more than 32). Two render-only caches now exist: the path cache (per element object) and the gesture proxy bitmap (per scene object, ADR-0011). Neither is reachable from hit testing, editing, saving or export, and neither is serialized.

@@ -67,3 +67,29 @@ The app's arbitration controls (palm grace, contact-radius rejection, finger-dra
 13. **Export.** Tap the image icon: PNG, SVG and container sizes appear. Open nothing; just record the numbers and the time.
 
 Windows pen: still unverified without hardware. The same steps apply if a pen device becomes available.
+
+---
+
+# S3 build: use the Freehand editor for steps 7 to 13
+
+APK: `example/build/app/outputs/flutter-apk/app-profile.apk` (profile build, so benchmark numbers are meaningful). Install it with `adb install -r app-profile.apk`, or copy it to the phone and allow installation from this source. App version shown in exports: `0.3.0+3 (S3)`.
+
+Open **Freehand editor**. Everything you draw is kept as raw samples. Nothing has been calibrated for the Note10+.
+
+| Step | Where in the app | Output |
+|---|---|---|
+| 7 Raw capture | Draw handwriting (a sentence, a signature, letters with diacritics such as Vietnamese tone marks, sharp corners), then menu, **Export diagnostics** | Folder `Android/data/dev.sketch.sketch_example/files/Sketch/diagnostics/<time>/` with `capture.json` (raw samples), `capture.skch`, `input-report.json` (pressure values, rates, contact radii per pointer kind), `environment.json` (app version, OS, screen, active settings) |
+| 8 Corners | Menu, **Provisional settings**, **Smoothing**: draw the same shapes with each strategy | Photos or exports; note any kink on a smooth curve or any rounded real corner |
+| 9 Pressure response | Provisional settings, **Pressure gamma** 0.6 / 1.0 / 2.0 | Notes; the input report shows the lowest nonzero pressure |
+| 10 Eraser | Pen eraser end if the S Pen has one, otherwise the toolbar eraser; then Undo | Does `input-report.json` list `invertedStylus`? |
+| 11 Interruptions | Palm on the screen while drawing, lift the pen mid-stroke, rotate the phone | Notes; the input report counts `cancels` per kind |
+| 12 Benchmark | Home, **Benchmark (S3 gesture proxy)**, play button (report goes to the clipboard), three times | Paste each report into a file. Note temperature and battery saver state |
+| 13 Save and reopen | **Save**, then **Open**, the same file | File size shown on save; confirm the strokes come back |
+
+Also check:
+
+- Palm and finger while the pen draws: the stroke continues, the view does not jump.
+- Pinch zoom and finger pan on a document with many strokes: is it smooth? The bitmap proxy only engages for documents with 1,500 or more elements. Use the benchmark page for large scenes.
+- Leaving the editor with unsaved changes asks whether to save.
+
+Copy the whole `diagnostics` folder to the PC (`adb pull /sdcard/Android/data/dev.sketch.sketch_example/files/Sketch/diagnostics`) and add it under `docs/sketch/device-results/note10plus/`. Please also write down by hand: Android and One UI version, and whether the S Pen side button was used.

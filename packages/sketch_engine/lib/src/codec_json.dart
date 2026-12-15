@@ -207,7 +207,38 @@ class _R {
 
 Object? _num(double v) => v; // doubles stay doubles (Dart prints the shortest text that parses back exactly)
 
-Map<String, Object?> _elementJson(Element e, InkSink ink) {
+/// Brush configurations shared between strokes. A stroke refers to a table entry by index; the only per-stroke
+/// override is `width` (every other field must match the table entry's style, otherwise the stroke gets its own entry).
+class _StyleTable {
+  final List<Map<String, Object?>> table = [];
+  final Map<String, int> _index = {};
+
+  (int, Map<String, Object?>) refFor(BrushConfig b) {
+    final full = b.toJson();
+    final key = jsonEncode(Map<String, Object?>.of(full)..remove('width'));
+    final known = _index[key];
+    if (known == null) {
+      _index[key] = table.length;
+      table.add(full);
+      return (table.length - 1, const {});
+    }
+    return (known, full['width'] == table[known]['width'] ? const {} : {'width': full['width']});
+  }
+}
+
+/// Features a reader must understand to load a document correctly, beyond the format version. A document that lists
+/// a feature this build does not know is refused with [UnsupportedFeature] rather than loaded partially.
+const Set<String> knownRequiredFeatures = <String>{};
+
+class UnsupportedFeature implements Exception {
+  UnsupportedFeature(this.features);
+  final List<String> features;
+
+  @override
+  String toString() => 'UnsupportedFeature: the document requires ${features.join(', ')}, which this build does not support';
+}
+
+Map<String, Object?> _elementJson(Element e, InkSink ink, _StyleTable styles) {
   final m = <String, Object?>{
     'id': e.id,
     'type': e.type,
@@ -219,7 +250,9 @@ Map<String, Object?> _elementJson(Element e, InkSink ink) {
   switch (e) {
     case InkStrokeElement():
       m['ink'] = ink.encode(e);
-      m['brush'] = e.brush.toJson();
+      final (brushIndex, brushOverride) = styles.refFor(e.brush);
+      m['brush'] = brushIndex;
+      if (brushOverride.isNotEmpty) m['brushOverride'] = brushOverride;
       m['color'] = e.color;
       m['opacity'] = _num(e.opacity);
       m['scale'] = [e.scaleX, e.scaleY];
@@ -304,9 +337,12 @@ Map<String, Object?> documentToJson(SketchDocument d, {InkSink ink = _inline}) {
   for (final id in (scene.elements.keys.where((k) => !listed.contains(k)).toList()..sort())) {
     order.add(id);
   }
+  final styles = _StyleTable();
+  final elementsJson = [for (final id in order) _elementJson(scene.elements[id]!, ink, styles)];
   final m = <String, Object?>{
     'format': 'sketch',
     'formatVersion': SketchDocument.currentFormatVersion,
+    'requires': <String>[],
     'id': d.id,
     'title': d.title,
     'description': d.description,
@@ -326,7 +362,8 @@ Map<String, Object?> documentToJson(SketchDocument d, {InkSink ink = _inline}) {
           for (final x in l.extra.entries) x.key: x.value,
         }
     ],
-    'elements': [for (final id in order) _elementJson(scene.elements[id]!, ink)],
+    'brushes': styles.table,
+    'elements': elementsJson,
   };
   for (final x in d.extra.entries) {
     m.putIfAbsent(x.key, () => x.value);
@@ -368,8 +405,22 @@ SketchDocument documentFromJson(Map<String, Object?> root, {Map<int, Migration> 
     cur++;
   }
 
+  final requiresRaw = json['requires'];
+  if (requiresRaw is List<Object?>) {
+    final unknown = [for (final f in requiresRaw) if (f is String && !knownRequiredFeatures.contains(f)) f];
+    if (unknown.isNotEmpty) throw UnsupportedFeature(unknown);
+  }
   final problems = <Diagnostic>[];
   final r = _R(json, r'$', problems);
+  r.list('requires', required: false);
+  final brushTable = <Map<String, Object?>>[];
+  for (final b in r.list('brushes', required: false)) {
+    if (b is Map<String, Object?>) {
+      brushTable.add(b);
+    } else {
+      problems.add(Diagnostic(Severity.error, r'$.brushes', 'wrong-type', 'a brush table entry is an object'));
+    }
+  }
   r.str('format');
   r.integer('formatVersion');
   final id = r.str('id');
@@ -435,7 +486,7 @@ SketchDocument documentFromJson(Map<String, Object?> root, {Map<int, Migration> 
       problems.add(Diagnostic(Severity.error, '\$.elements[$i]', 'wrong-type', 'expected an object'));
       continue;
     }
-    final e = _elementFromJson(em, '\$.elements[$i]', problems, ink);
+    final e = _elementFromJson(em, '\$.elements[$i]', problems, ink, brushTable);
     if (e == null) continue;
     if (elements.containsKey(e.id)) {
       problems.add(Diagnostic(Severity.error, '\$.elements[$i].id', 'duplicate-id', 'element id ${e.id} appears twice'));
@@ -452,7 +503,7 @@ SketchDocument documentFromJson(Map<String, Object?> root, {Map<int, Migration> 
   return SketchDocument(id: id, title: title, description: description, createdAt: created, updatedAt: updated, settings: settings, scene: scene, metadata: metadata, extra: extra);
 }
 
-Element? _elementFromJson(Map<String, Object?> m, String path, List<Diagnostic> problems, InkSource ink) {
+Element? _elementFromJson(Map<String, Object?> m, String path, List<Diagnostic> problems, InkSource ink, List<Map<String, Object?>> brushTable) {
   final r = _R(m, path, problems);
   final type = r.str('type');
   final id = r.str('id');
@@ -495,7 +546,20 @@ Element? _elementFromJson(Map<String, Object?> m, String path, List<Diagnostic> 
           problems.add(Diagnostic(Severity.error, '$path.ink', 'bad-samples', '${e.message}'));
         }
       }
-      final bj = r.obj('brush', required: true);
+      final bv = r.raw('brush');
+      final over = r.obj('brushOverride');
+      Map<String, Object?>? bj;
+      if (bv is int) {
+        if (bv < 0 || bv >= brushTable.length) {
+          problems.add(Diagnostic(Severity.error, '$path.brush', 'bad-reference', 'brush index $bv is outside the table of ${brushTable.length} entries'));
+        } else {
+          bj = {...brushTable[bv], ...?over};
+        }
+      } else if (bv is Map<String, Object?>) {
+        bj = bv;
+      } else {
+        problems.add(Diagnostic(Severity.error, '$path.brush', bv == null ? 'missing' : 'wrong-type', 'expected a brush table index or a brush object'));
+      }
       var brush = const BrushConfig();
       if (bj != null) {
         try {

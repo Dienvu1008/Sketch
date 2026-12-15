@@ -184,24 +184,28 @@ double _simulatedPressure(double dist, int dtMicros, double width) {
 /// Builds the filled outline of a stroke, in the element's local frame, with the stroke's samples scaled by
 /// ([scaleX], [scaleY]). Deterministic: the same stored samples and brush always give the same path.
 ///
-/// [lodSpacing] (document units) drops samples closer than that to the previous kept sample, for rendering at
-/// low zoom. It affects only this output; the stored samples are untouched.
+/// [lodTolerance] (document units) is a **maximum geometric deviation**: when above zero, the stroke's centerline is
+/// simplified (Douglas-Peucker) so that every dropped sample lies within that distance of the simplified line. Corners,
+/// both end points and points where the pressure changes by more than [lodPressureTolerance] (effective pressure,
+/// 0..1) are always kept, and a stroke never disappears: the shortest result is a two-point line (or a dot).
+/// It is for drawing at low zoom only. It affects only this output; the stored samples are untouched, and exports
+/// use 0 unless they ask otherwise. It is **not** a minimum feature size: nothing is removed because it is small.
 ///
 /// A stroke with corners becomes several closed subpaths that share the corner point and have round ends, so a
 /// corner is a round join. They are in one path: filling it once never double-blends translucent strokes.
-OutlinePath buildOutline(InkData ink, BrushConfig brush, {double scaleX = 1, double scaleY = 1, double lodSpacing = 0}) {
+OutlinePath buildOutline(InkData ink, BrushConfig brush, {double scaleX = 1, double scaleY = 1, double lodTolerance = 0, double lodPressureTolerance = 0.06}) {
   final path = OutlinePath();
   if (ink.length == 0) return path;
   final sm = brush.smoothing;
   final width = brush.width;
-  final minSp = math.max(width * sm.minSpacingFactor, lodSpacing);
+  final minSp = width * sm.minSpacingFactor;
 
   // 1. Corners are found on the raw samples, so thinning them out cannot cut a corner off.
   final n0 = ink.length;
   final isCorner = List<bool>.filled(n0, false);
   if (sm.strategy == SmoothingStrategy.cornerPreserving && n0 >= 3) {
     final rx = List<double>.generate(n0, (i) => ink.x[i] * scaleX), ry = List<double>.generate(n0, (i) => ink.y[i] * scaleY);
-    final found = detectCorners(rx, ry, math.max(width * sm.cornerWindowFactor, lodSpacing), sm.cornerAngleDegrees * math.pi / 180);
+    final found = detectCorners(rx, ry, width * sm.cornerWindowFactor, sm.cornerAngleDegrees * math.pi / 180);
     for (final c in found) {
       isCorner[c] = true;
     }
@@ -229,12 +233,12 @@ OutlinePath buildOutline(InkData ink, BrushConfig brush, {double scaleX = 1, dou
     ts.add(ink.t[i]);
     ps.add(ink.pressureAt(i));
   }
-  final n = xs.length;
-  final cornerIdx = (corners.where((c) => c > 0 && c < n - 1).toSet().toList()..sort());
+  var n = xs.length;
+  var cornerIdx = (corners.where((c) => c > 0 && c < n - 1).toSet().toList()..sort());
 
   // 2. Effective pressure per kept point.
   final hasP = ps.any((p) => p != null);
-  final pr = List<double>.filled(n, brush.missingPressureValue);
+  final pr = List<double>.filled(n, brush.missingPressureValue, growable: true);
   for (var i = 0; i < n; i++) {
     if (hasP) {
       final raw = ps[i] ?? (i > 0 ? pr[i - 1] : 0.5);
@@ -243,6 +247,33 @@ OutlinePath buildOutline(InkData ink, BrushConfig brush, {double scaleX = 1, dou
       final d = math.sqrt(math.pow(xs[i] - xs[i - 1], 2) + math.pow(ys[i] - ys[i - 1], 2));
       final target = _simulatedPressure(d, ts[i] - ts[i - 1], width);
       pr[i] = pr[i - 1] + (target - pr[i - 1]) * 0.4;
+    }
+  }
+
+  // Level of detail: simplify the centerline within a maximum deviation, keeping corners and pressure changes.
+  if (lodTolerance > 0 && n > 2) {
+    final protect = List<bool>.filled(n, false);
+    for (final c in cornerIdx) {
+      protect[c] = true;
+    }
+    final keep = simplifyPolyline(xs, ys, tolerance: lodTolerance, protect: protect, values: pr, valueTolerance: hasP ? lodPressureTolerance : 0);
+    if (keep.length < n) {
+      final newIndex = <int, int>{for (var k = 0; k < keep.length; k++) keep[k]: k};
+      final nx = [for (final i in keep) xs[i]], ny = [for (final i in keep) ys[i]], nt = [for (final i in keep) ts[i]], np = [for (final i in keep) pr[i]];
+      cornerIdx = [for (final c in cornerIdx) if (newIndex.containsKey(c)) newIndex[c]!];
+      xs
+        ..clear()
+        ..addAll(nx);
+      ys
+        ..clear()
+        ..addAll(ny);
+      ts
+        ..clear()
+        ..addAll(nt);
+      pr
+        ..clear()
+        ..addAll(np);
+      n = xs.length;
     }
   }
 
@@ -336,4 +367,62 @@ void _emitRun(OutlinePath path, List<double> sx, List<double> sy, List<double> r
   // Start cap from the right normal, turning -pi through the backward direction.
   path.arc(sx[a], sy[a], rad[a], math.atan2(-ny[0], -nx[0]), -math.pi);
   path.close();
+}
+
+/// Indices of the points to keep when simplifying a polyline so that every dropped point is within [tolerance] of the
+/// simplified line (Douglas-Peucker). The first and last points and every point in [protect] are always kept. With
+/// [values] (one number per point, for example pressure) a point is also kept when its value differs from the value
+/// interpolated along the simplified line by more than [valueTolerance] (0 disables the check).
+/// The result is sorted, has at least the two end points when there are two or more points, and is deterministic.
+List<int> simplifyPolyline(List<double> xs, List<double> ys, {required double tolerance, List<bool>? protect, List<double>? values, double valueTolerance = 0}) {
+  final n = xs.length;
+  if (n <= 2) return [for (var i = 0; i < n; i++) i];
+  final keep = List<bool>.filled(n, false);
+  keep[0] = keep[n - 1] = true;
+  if (protect != null) {
+    for (var i = 0; i < n; i++) {
+      if (protect[i]) keep[i] = true;
+    }
+  }
+  final arc = Float64List(n);
+  for (var i = 1; i < n; i++) {
+    arc[i] = arc[i - 1] + math.sqrt(math.pow(xs[i] - xs[i - 1], 2) + math.pow(ys[i] - ys[i - 1], 2));
+  }
+  final stack = <(int, int)>[];
+  var prev = 0;
+  for (var i = 1; i < n; i++) {
+    if (keep[i]) {
+      if (i - prev > 1) stack.add((prev, i));
+      prev = i;
+    }
+  }
+  while (stack.isNotEmpty) {
+    final (a, b) = stack.removeLast();
+    var best = -1;
+    var bestScore = 1.0; // only a score above 1 (beyond tolerance) splits
+    final dx = xs[b] - xs[a], dy = ys[b] - ys[a];
+    final l2 = dx * dx + dy * dy;
+    final span = arc[b] - arc[a];
+    for (var i = a + 1; i < b; i++) {
+      var t = l2 == 0 ? 0.0 : ((xs[i] - xs[a]) * dx + (ys[i] - ys[a]) * dy) / l2;
+      t = t < 0 ? 0 : (t > 1 ? 1 : t);
+      final ex = xs[a] + t * dx - xs[i], ey = ys[a] + t * dy - ys[i];
+      var score = math.sqrt(ex * ex + ey * ey) / tolerance;
+      if (values != null && valueTolerance > 0) {
+        final f = span <= 0 ? 0.0 : (arc[i] - arc[a]) / span;
+        final interp = values[a] + (values[b] - values[a]) * f;
+        score = math.max(score, (values[i] - interp).abs() / valueTolerance);
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = i;
+      }
+    }
+    if (best >= 0) {
+      keep[best] = true;
+      if (best - a > 1) stack.add((a, best));
+      if (b - best > 1) stack.add((best, b));
+    }
+  }
+  return [for (var i = 0; i < n; i++) if (keep[i]) i];
 }

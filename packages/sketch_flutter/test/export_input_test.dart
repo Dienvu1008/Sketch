@@ -217,7 +217,7 @@ void main() {
       }
       cache.get(el, 4, () {
         built++;
-        return se.buildOutline(el.ink, el.brush, lodSpacing: 4);
+        return se.buildOutline(el.ink, el.brush, lodTolerance: 4);
       });
       expect(built, 2);
       expect(cache.hits, 4);
@@ -230,13 +230,16 @@ void main() {
       expect(built, 3);
     });
 
-    test('lod policy quantizes to powers of two and is off by default', () {
-      expect(LodPolicy.off.spacingFor(0.1), 0);
-      const p = LodPolicy(screenPixels: 1.5);
-      expect(p.spacingFor(1), 0, reason: 'only below startBelowScale');
-      expect(p.spacingFor(0.5), 4);
-      expect(p.spacingFor(0.15), 16);
-      expect(p.spacingFor(0.02), 128);
+    test('lod policy rounds the tolerance down to a power of two (never above the request) and is off by default', () {
+      expect(LodPolicy.off.toleranceFor(0.1), 0);
+      const p = LodPolicy(maxDeviationPx: 1.5);
+      expect(p.toleranceFor(1), 0, reason: 'only below startBelowScale');
+      expect(p.toleranceFor(0.5), 2, reason: '3 document units requested, 2 used');
+      expect(p.toleranceFor(0.15), 8);
+      expect(p.toleranceFor(0.02), 64);
+      for (final s in [0.9, 0.5, 0.3, 0.15, 0.07, 0.02]) {
+        expect(p.toleranceFor(s) * s, lessThanOrEqualTo(1.5 + 1e-9), reason: 'screen deviation at scale $s');
+      }
     });
   });
 }

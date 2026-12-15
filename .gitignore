@@ -9,3 +9,4 @@ bench_stderr.txt
 *.exe
 .flutter-plugins-dependencies
 
+*.log

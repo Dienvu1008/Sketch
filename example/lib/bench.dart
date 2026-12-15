@@ -413,7 +413,7 @@ class _BenchPageState extends State<BenchPage> {
       final b = _scene.documentBounds(e.id)!;
       final key = (b.centerX / _tile).floor() * 100003 + (b.centerY / _tile).floor();
       final p = (tiles[key] ??= {})[e.color] ??= ui.Path();
-      final lp = _paths.get(e, lod, () => se.buildOutline(e.ink, e.brush, lodSpacing: lod));
+      final lp = _paths.get(e, lod, () => se.buildOutline(e.ink, e.brush, lodTolerance: lod));
       p.addPath(lp, Offset(e.frame.x, e.frame.y));
     }
     _batch[lod] = tiles;
@@ -423,16 +423,16 @@ class _BenchPageState extends State<BenchPage> {
   void _paintNormal(Canvas canvas, Size size) {
     final v = _view;
     final sink = FlutterRenderSink(canvas, v, paths: _paths);
-    final lod = LodPolicy(screenPixels: _variant.lodPx, startBelowScale: _variant.startBelow);
+    final lod = LodPolicy(maxDeviationPx: _variant.lodPx, startBelowScale: _variant.startBelow);
     _lastStats = se.walkScene(_scene, sink,
-        options: se.RenderOptions(viewRect: v.visibleDocument(size.width, size.height), lodSpacing: lod.spacingFor(v.scale), minElementExtent: _variant.minPx > 0 ? _variant.minPx / v.scale : 0));
+        options: se.RenderOptions(viewRect: v.visibleDocument(size.width, size.height), lodTolerance: lod.toleranceFor(v.scale), minElementExtent: _variant.minPx > 0 ? _variant.minPx / v.scale : 0));
     _paths_ = sink.pathsDrawn;
     _verbs = sink.verbsDrawn;
   }
 
   void _paintBatch(Canvas canvas, Size size) {
     final v = _view;
-    final lod = LodPolicy(screenPixels: _variant.lodPx, startBelowScale: _variant.startBelow).spacingFor(v.scale);
+    final lod = LodPolicy(maxDeviationPx: _variant.lodPx, startBelowScale: _variant.startBelow).toleranceFor(v.scale);
     if (!_batch.containsKey(lod)) _buildBatch(lod);
     final tiles = _batch[lod]!;
     final vis = v.visibleDocument(size.width, size.height).inflate(450);

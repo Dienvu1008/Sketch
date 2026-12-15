@@ -263,10 +263,10 @@ void main() {
       expect(b - t, lessThan(8));
     });
 
-    test('level of detail keeps the shape but drops vertices', () {
+    test('level of detail (maximum deviation) keeps the shape but drops vertices', () {
       final e = randomStroke(math.Random(9), 'x');
       final full = buildOutline(e.ink, e.brush);
-      final lod = buildOutline(e.ink, e.brush, lodSpacing: 6);
+      final lod = buildOutline(e.ink, e.brush, lodTolerance: 2);
       expect(lod.verbCount, lessThan(full.verbCount));
       final a = extent(flatten(full)), b = extent(flatten(lod));
       for (final (u, v) in [(a.$1, b.$1), (a.$2, b.$2), (a.$3, b.$3), (a.$4, b.$4)]) {

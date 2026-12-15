@@ -31,3 +31,7 @@ Cost: 22.7 us per stroke for `cornerPreserving`, 15.2 for `uniform`, 15.1 for `n
 - A corner below the window size (1.5 x brush width) is not detected; at large brush widths small features are smoothed.
 - Pressure is not smoothed.
 - Visual quality (not just geometry) is unreviewed: the S1 sample image showed faint edge unevenness at 6x for midpoint curves, unchanged here.
+
+## S3 update (status unchanged: Proposed)
+
+The editor uses corner-preserving smoothing by default. The other strategies can be chosen under the example app's provisional settings, for device checklist step 8. No real handwriting has been evaluated yet.

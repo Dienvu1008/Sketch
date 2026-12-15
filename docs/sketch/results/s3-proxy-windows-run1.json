@@ -1,0 +1,1771 @@
+{
+  "environment": {
+    "when": "2026-12-15T13:34:11.030521",
+    "os": "windows",
+    "osVersion": "\"Windows 10 Pro\" 10.0 (Build 26300)",
+    "cpus": 12,
+    "buildMode": "profile",
+    "devicePixelRatio": 1.0,
+    "logicalSize": [
+      1264.0,
+      625.0
+    ],
+    "displayRefreshHz": 75.0
+  },
+  "results": [
+    {
+      "scenario": "capture n=1000 scale=1.0",
+      "firstRecordMs": 19.22,
+      "firstImageMs": 13.28,
+      "secondRecordMs": 1.51,
+      "secondImageMs": 14.83,
+      "imageMB": 12.1,
+      "pixels": "2528x1250",
+      "rssDeltaMB": 15
+    },
+    {
+      "scenario": "pan vector n=1000 scale=1.0",
+      "frames": 158,
+      "fps": 62.8,
+      "totalMs": {
+        "n": 157,
+        "avg": 19.13,
+        "p50": 19.37,
+        "p90": 26.09,
+        "p99": 30.9,
+        "max": 33.94
+      },
+      "rasterMs": {
+        "n": 157,
+        "avg": 9.97,
+        "p50": 9.24,
+        "p90": 14.21,
+        "p99": 18.95,
+        "max": 24.91
+      },
+      "recordMs": {
+        "n": 156,
+        "avg": 1.53,
+        "p50": 1.24,
+        "p90": 2.35,
+        "p99": 5.06,
+        "max": 5.37
+      },
+      "over13_5ms": 135,
+      "framesFromProxy": 0,
+      "framesFromVector": 158,
+      "kind": "pan",
+      "mode": "vector",
+      "n": 1000,
+      "scale": 1.0
+    },
+    {
+      "scenario": "pan proxy n=1000 scale=1.0",
+      "frames": 163,
+      "fps": 65.0,
+      "totalMs": {
+        "n": 162,
+        "avg": 9.43,
+        "p50": 9.5,
+        "p90": 14.94,
+        "p99": 16.58,
+        "max": 18.21
+      },
+      "rasterMs": {
+        "n": 162,
+        "avg": 0.92,
+        "p50": 0.71,
+        "p90": 1.96,
+        "p99": 2.86,
+        "max": 3.13
+      },
+      "recordMs": {
+        "n": 161,
+        "avg": 0.02,
+        "p50": 0.02,
+        "p90": 0.04,
+        "p99": 0.08,
+        "max": 0.23
+      },
+      "over13_5ms": 36,
+      "framesFromProxy": 163,
+      "framesFromVector": 0,
+      "kind": "pan",
+      "mode": "proxy",
+      "n": 1000,
+      "scale": 1.0
+    },
+    {
+      "scenario": "zoom 0.5-2x vector n=1000 scale=1.0",
+      "frames": 158,
+      "fps": 63.2,
+      "totalMs": {
+        "n": 157,
+        "avg": 17.68,
+        "p50": 17.27,
+        "p90": 24.15,
+        "p99": 30.32,
+        "max": 38.22
+      },
+      "rasterMs": {
+        "n": 157,
+        "avg": 8.73,
+        "p50": 8.07,
+        "p90": 12.83,
+        "p99": 19.4,
+        "max": 23.24
+      },
+      "recordMs": {
+        "n": 156,
+        "avg": 1.2,
+        "p50": 1.02,
+        "p90": 1.89,
+        "p99": 2.98,
+        "max": 3.56
+      },
+      "over13_5ms": 117,
+      "framesFromProxy": 0,
+      "framesFromVector": 158,
+      "kind": "zoom 0.5-2x",
+      "mode": "vector",
+      "n": 1000,
+      "scale": 1.0
+    },
+    {
+      "scenario": "zoom 0.5-2x proxy n=1000 scale=1.0",
+      "frames": 161,
+      "fps": 64.3,
+      "totalMs": {
+        "n": 160,
+        "avg": 10.06,
+        "p50": 10.01,
+        "p90": 15.15,
+        "p99": 18.37,
+        "max": 19.48
+      },
+      "rasterMs": {
+        "n": 160,
+        "avg": 1.21,
+        "p50": 0.79,
+        "p90": 2.73,
+        "p99": 3.06,
+        "max": 6.06
+      },
+      "recordMs": {
+        "n": 159,
+        "avg": 0.03,
+        "p50": 0.02,
+        "p90": 0.07,
+        "p99": 0.09,
+        "max": 0.09
+      },
+      "over13_5ms": 45,
+      "framesFromProxy": 161,
+      "framesFromVector": 0,
+      "kind": "zoom 0.5-2x",
+      "mode": "proxy",
+      "n": 1000,
+      "scale": 1.0
+    },
+    {
+      "scenario": "gesture entry n=1000 scale=1.0",
+      "n": 1000,
+      "scale": 1.0,
+      "trials": 5,
+      "vectorWallMs": 18.28,
+      "proxyWallMs": 15.95,
+      "captureOnDemandWallMs": 32.4,
+      "returnToAccurateWallMs": 17.83,
+      "vectorSpanMs": 21.97,
+      "proxySpanMs": 9.48,
+      "captureOnDemandSpanMs": 31.69,
+      "returnToAccurateSpanMs": 28.18,
+      "vectorSpanMatched": 5,
+      "proxySpanMatched": 5,
+      "captureOnDemandSpanMatched": 5,
+      "returnToAccurateSpanMatched": 5
+    },
+    {
+      "scenario": "capture n=1000 scale=0.25",
+      "firstRecordMs": 5.38,
+      "firstImageMs": 25.89,
+      "secondRecordMs": 2.44,
+      "secondImageMs": 22.28,
+      "imageMB": 12.1,
+      "pixels": "2528x1250",
+      "rssDeltaMB": 3
+    },
+    {
+      "scenario": "pan vector n=1000 scale=0.25",
+      "frames": 151,
+      "fps": 60.2,
+      "totalMs": {
+        "n": 150,
+        "avg": 24.8,
+        "p50": 23.81,
+        "p90": 32.99,
+        "p99": 41.13,
+        "max": 52.94
+      },
+      "rasterMs": {
+        "n": 150,
+        "avg": 13.54,
+        "p50": 12.37,
+        "p90": 18.48,
+        "p99": 28.78,
+        "max": 37.74
+      },
+      "recordMs": {
+        "n": 149,
+        "avg": 2.2,
+        "p50": 2.0,
+        "p90": 3.22,
+        "p99": 5.4,
+        "max": 6.81
+      },
+      "over13_5ms": 150,
+      "framesFromProxy": 0,
+      "framesFromVector": 151,
+      "kind": "pan",
+      "mode": "vector",
+      "n": 1000,
+      "scale": 0.25
+    },
+    {
+      "scenario": "pan proxy n=1000 scale=0.25",
+      "frames": 162,
+      "fps": 64.4,
+      "totalMs": {
+        "n": 161,
+        "avg": 9.4,
+        "p50": 9.46,
+        "p90": 14.94,
+        "p99": 16.77,
+        "max": 18.02
+      },
+      "rasterMs": {
+        "n": 161,
+        "avg": 0.94,
+        "p50": 0.67,
+        "p90": 2.08,
+        "p99": 2.83,
+        "max": 2.87
+      },
+      "recordMs": {
+        "n": 160,
+        "avg": 0.02,
+        "p50": 0.02,
+        "p90": 0.05,
+        "p99": 0.07,
+        "max": 0.12
+      },
+      "over13_5ms": 32,
+      "framesFromProxy": 162,
+      "framesFromVector": 0,
+      "kind": "pan",
+      "mode": "proxy",
+      "n": 1000,
+      "scale": 0.25
+    },
+    {
+      "scenario": "zoom 0.5-2x vector n=1000 scale=0.25",
+      "frames": 152,
+      "fps": 60.7,
+      "totalMs": {
+        "n": 151,
+        "avg": 26.58,
+        "p50": 25.78,
+        "p90": 36.13,
+        "p99": 45.58,
+        "max": 49.11
+      },
+      "rasterMs": {
+        "n": 151,
+        "avg": 14.35,
+        "p50": 13.0,
+        "p90": 19.56,
+        "p99": 27.66,
+        "max": 29.54
+      },
+      "recordMs": {
+        "n": 150,
+        "avg": 2.53,
+        "p50": 2.32,
+        "p90": 3.9,
+        "p99": 6.85,
+        "max": 9.79
+      },
+      "over13_5ms": 149,
+      "framesFromProxy": 0,
+      "framesFromVector": 152,
+      "kind": "zoom 0.5-2x",
+      "mode": "vector",
+      "n": 1000,
+      "scale": 0.25
+    },
+    {
+      "scenario": "zoom 0.5-2x proxy n=1000 scale=0.25",
+      "frames": 162,
+      "fps": 64.7,
+      "totalMs": {
+        "n": 161,
+        "avg": 9.7,
+        "p50": 9.87,
+        "p90": 14.75,
+        "p99": 17.75,
+        "max": 18.3
+      },
+      "rasterMs": {
+        "n": 161,
+        "avg": 1.1,
+        "p50": 0.71,
+        "p90": 2.64,
+        "p99": 2.94,
+        "max": 3.42
+      },
+      "recordMs": {
+        "n": 160,
+        "avg": 0.03,
+        "p50": 0.02,
+        "p90": 0.07,
+        "p99": 0.09,
+        "max": 0.11
+      },
+      "over13_5ms": 34,
+      "framesFromProxy": 162,
+      "framesFromVector": 0,
+      "kind": "zoom 0.5-2x",
+      "mode": "proxy",
+      "n": 1000,
+      "scale": 0.25
+    },
+    {
+      "scenario": "gesture entry n=1000 scale=0.25",
+      "n": 1000,
+      "scale": 0.25,
+      "trials": 5,
+      "vectorWallMs": 18.86,
+      "proxyWallMs": 15.97,
+      "captureOnDemandWallMs": 31.61,
+      "returnToAccurateWallMs": 19.39,
+      "vectorSpanMs": 30.66,
+      "proxySpanMs": 10.99,
+      "captureOnDemandSpanMs": 27.84,
+      "returnToAccurateSpanMs": 30.63,
+      "vectorSpanMatched": 5,
+      "proxySpanMatched": 5,
+      "captureOnDemandSpanMatched": 5,
+      "returnToAccurateSpanMatched": 5
+    },
+    {
+      "scenario": "capture n=1000 scale=0.05",
+      "firstRecordMs": 5.34,
+      "firstImageMs": 28.29,
+      "secondRecordMs": 1.52,
+      "secondImageMs": 25.88,
+      "imageMB": 12.1,
+      "pixels": "2528x1250",
+      "rssDeltaMB": 2
+    },
+    {
+      "scenario": "pan vector n=1000 scale=0.05",
+      "frames": 149,
+      "fps": 59.3,
+      "totalMs": {
+        "n": 148,
+        "avg": 25.13,
+        "p50": 25.35,
+        "p90": 33.34,
+        "p99": 46.4,
+        "max": 49.49
+      },
+      "rasterMs": {
+        "n": 148,
+        "avg": 14.13,
+        "p50": 13.11,
+        "p90": 18.56,
+        "p99": 28.77,
+        "max": 33.08
+      },
+      "recordMs": {
+        "n": 147,
+        "avg": 2.33,
+        "p50": 2.01,
+        "p90": 3.88,
+        "p99": 5.27,
+        "max": 5.43
+      },
+      "over13_5ms": 146,
+      "framesFromProxy": 0,
+      "framesFromVector": 149,
+      "kind": "pan",
+      "mode": "vector",
+      "n": 1000,
+      "scale": 0.05
+    },
+    {
+      "scenario": "pan proxy n=1000 scale=0.05",
+      "frames": 162,
+      "fps": 64.4,
+      "totalMs": {
+        "n": 161,
+        "avg": 9.63,
+        "p50": 9.53,
+        "p90": 14.93,
+        "p99": 17.21,
+        "max": 18.45
+      },
+      "rasterMs": {
+        "n": 161,
+        "avg": 0.96,
+        "p50": 0.68,
+        "p90": 2.08,
+        "p99": 2.94,
+        "max": 3.52
+      },
+      "recordMs": {
+        "n": 160,
+        "avg": 0.02,
+        "p50": 0.02,
+        "p90": 0.04,
+        "p99": 0.08,
+        "max": 0.23
+      },
+      "over13_5ms": 33,
+      "framesFromProxy": 162,
+      "framesFromVector": 0,
+      "kind": "pan",
+      "mode": "proxy",
+      "n": 1000,
+      "scale": 0.05
+    },
+    {
+      "scenario": "zoom 0.5-2x vector n=1000 scale=0.05",
+      "frames": 152,
+      "fps": 60.7,
+      "totalMs": {
+        "n": 151,
+        "avg": 25.29,
+        "p50": 24.69,
+        "p90": 32.2,
+        "p99": 38.44,
+        "max": 42.26
+      },
+      "rasterMs": {
+        "n": 151,
+        "avg": 14.35,
+        "p50": 14.42,
+        "p90": 18.2,
+        "p99": 23.81,
+        "max": 23.99
+      },
+      "recordMs": {
+        "n": 150,
+        "avg": 2.34,
+        "p50": 2.2,
+        "p90": 2.93,
+        "p99": 5.91,
+        "max": 6.13
+      },
+      "over13_5ms": 151,
+      "framesFromProxy": 0,
+      "framesFromVector": 152,
+      "kind": "zoom 0.5-2x",
+      "mode": "vector",
+      "n": 1000,
+      "scale": 0.05
+    },
+    {
+      "scenario": "zoom 0.5-2x proxy n=1000 scale=0.05",
+      "frames": 162,
+      "fps": 64.6,
+      "totalMs": {
+        "n": 161,
+        "avg": 9.72,
+        "p50": 9.9,
+        "p90": 15.38,
+        "p99": 16.67,
+        "max": 17.29
+      },
+      "rasterMs": {
+        "n": 161,
+        "avg": 0.88,
+        "p50": 0.65,
+        "p90": 1.72,
+        "p99": 2.96,
+        "max": 4.09
+      },
+      "recordMs": {
+        "n": 160,
+        "avg": 0.02,
+        "p50": 0.02,
+        "p90": 0.04,
+        "p99": 0.09,
+        "max": 0.12
+      },
+      "over13_5ms": 36,
+      "framesFromProxy": 162,
+      "framesFromVector": 0,
+      "kind": "zoom 0.5-2x",
+      "mode": "proxy",
+      "n": 1000,
+      "scale": 0.05
+    },
+    {
+      "scenario": "gesture entry n=1000 scale=0.05",
+      "n": 1000,
+      "scale": 0.05,
+      "trials": 5,
+      "vectorWallMs": 18.33,
+      "proxyWallMs": 15.97,
+      "captureOnDemandWallMs": 31.48,
+      "returnToAccurateWallMs": 20.28,
+      "vectorSpanMs": 33.37,
+      "proxySpanMs": 7.2,
+      "captureOnDemandSpanMs": 25.39,
+      "returnToAccurateSpanMs": 30.45,
+      "vectorSpanMatched": 5,
+      "proxySpanMatched": 5,
+      "captureOnDemandSpanMatched": 5,
+      "returnToAccurateSpanMatched": 5
+    },
+    {
+      "scenario": "capture n=10000 scale=1.0",
+      "firstRecordMs": 139.2,
+      "firstImageMs": 56.04,
+      "secondRecordMs": 6.02,
+      "secondImageMs": 50.27,
+      "imageMB": 12.1,
+      "pixels": "2528x1250",
+      "rssDeltaMB": 35
+    },
+    {
+      "scenario": "pan vector n=10000 scale=1.0",
+      "frames": 129,
+      "fps": 51.2,
+      "totalMs": {
+        "n": 128,
+        "avg": 26.8,
+        "p50": 25.19,
+        "p90": 37.63,
+        "p99": 42.44,
+        "max": 44.51
+      },
+      "rasterMs": {
+        "n": 128,
+        "avg": 12.79,
+        "p50": 11.32,
+        "p90": 18.01,
+        "p99": 24.19,
+        "max": 28.24
+      },
+      "recordMs": {
+        "n": 127,
+        "avg": 5.54,
+        "p50": 5.05,
+        "p90": 8.55,
+        "p99": 11.68,
+        "max": 13.96
+      },
+      "over13_5ms": 128,
+      "framesFromProxy": 0,
+      "framesFromVector": 129,
+      "kind": "pan",
+      "mode": "vector",
+      "n": 10000,
+      "scale": 1.0
+    },
+    {
+      "scenario": "pan proxy n=10000 scale=1.0",
+      "frames": 161,
+      "fps": 64.4,
+      "totalMs": {
+        "n": 160,
+        "avg": 9.57,
+        "p50": 9.08,
+        "p90": 14.88,
+        "p99": 16.48,
+        "max": 18.86
+      },
+      "rasterMs": {
+        "n": 160,
+        "avg": 1.01,
+        "p50": 0.68,
+        "p90": 2.29,
+        "p99": 2.96,
+        "max": 3.62
+      },
+      "recordMs": {
+        "n": 159,
+        "avg": 0.03,
+        "p50": 0.02,
+        "p90": 0.06,
+        "p99": 0.09,
+        "max": 0.1
+      },
+      "over13_5ms": 34,
+      "framesFromProxy": 161,
+      "framesFromVector": 0,
+      "kind": "pan",
+      "mode": "proxy",
+      "n": 10000,
+      "scale": 1.0
+    },
+    {
+      "scenario": "zoom 0.5-2x vector n=10000 scale=1.0",
+      "frames": 133,
+      "fps": 52.9,
+      "totalMs": {
+        "n": 132,
+        "avg": 20.88,
+        "p50": 19.79,
+        "p90": 29.62,
+        "p99": 40.8,
+        "max": 41.86
+      },
+      "rasterMs": {
+        "n": 132,
+        "avg": 8.06,
+        "p50": 7.54,
+        "p90": 11.68,
+        "p99": 18.9,
+        "max": 21.06
+      },
+      "recordMs": {
+        "n": 131,
+        "avg": 4.99,
+        "p50": 4.45,
+        "p90": 7.73,
+        "p99": 12.1,
+        "max": 13.41
+      },
+      "over13_5ms": 118,
+      "framesFromProxy": 0,
+      "framesFromVector": 133,
+      "kind": "zoom 0.5-2x",
+      "mode": "vector",
+      "n": 10000,
+      "scale": 1.0
+    },
+    {
+      "scenario": "zoom 0.5-2x proxy n=10000 scale=1.0",
+      "frames": 162,
+      "fps": 64.6,
+      "totalMs": {
+        "n": 161,
+        "avg": 9.74,
+        "p50": 9.57,
+        "p90": 15.42,
+        "p99": 16.73,
+        "max": 19.32
+      },
+      "rasterMs": {
+        "n": 161,
+        "avg": 0.95,
+        "p50": 0.69,
+        "p90": 1.89,
+        "p99": 2.99,
+        "max": 3.06
+      },
+      "recordMs": {
+        "n": 160,
+        "avg": 0.02,
+        "p50": 0.02,
+        "p90": 0.05,
+        "p99": 0.08,
+        "max": 0.09
+      },
+      "over13_5ms": 35,
+      "framesFromProxy": 162,
+      "framesFromVector": 0,
+      "kind": "zoom 0.5-2x",
+      "mode": "proxy",
+      "n": 10000,
+      "scale": 1.0
+    },
+    {
+      "scenario": "gesture entry n=10000 scale=1.0",
+      "n": 10000,
+      "scale": 1.0,
+      "trials": 5,
+      "vectorWallMs": 23.65,
+      "proxyWallMs": 15.74,
+      "captureOnDemandWallMs": 63.56,
+      "returnToAccurateWallMs": 26.69,
+      "vectorSpanMs": 28.63,
+      "proxySpanMs": 9.11,
+      "captureOnDemandSpanMs": 61.3,
+      "returnToAccurateSpanMs": 33.06,
+      "vectorSpanMatched": 5,
+      "proxySpanMatched": 5,
+      "captureOnDemandSpanMatched": 5,
+      "returnToAccurateSpanMatched": 5
+    },
+    {
+      "scenario": "capture n=10000 scale=0.25",
+      "firstRecordMs": 159.96,
+      "firstImageMs": 155.22,
+      "secondRecordMs": 19.0,
+      "secondImageMs": 159.6,
+      "imageMB": 12.1,
+      "pixels": "2528x1250",
+      "rssDeltaMB": 40
+    },
+    {
+      "scenario": "pan vector n=10000 scale=0.25",
+      "frames": 34,
+      "fps": 13.2,
+      "totalMs": {
+        "n": 33,
+        "avg": 154.62,
+        "p50": 152.09,
+        "p90": 179.53,
+        "p99": 207.35,
+        "max": 207.35
+      },
+      "rasterMs": {
+        "n": 33,
+        "avg": 76.39,
+        "p50": 75.33,
+        "p90": 88.39,
+        "p99": 108.74,
+        "max": 108.74
+      },
+      "recordMs": {
+        "n": 32,
+        "avg": 13.05,
+        "p50": 11.11,
+        "p90": 20.35,
+        "p99": 21.5,
+        "max": 21.5
+      },
+      "over13_5ms": 33,
+      "framesFromProxy": 0,
+      "framesFromVector": 34,
+      "kind": "pan",
+      "mode": "vector",
+      "n": 10000,
+      "scale": 0.25
+    },
+    {
+      "scenario": "pan proxy n=10000 scale=0.25",
+      "frames": 163,
+      "fps": 64.9,
+      "totalMs": {
+        "n": 162,
+        "avg": 9.61,
+        "p50": 9.51,
+        "p90": 14.84,
+        "p99": 17.62,
+        "max": 24.33
+      },
+      "rasterMs": {
+        "n": 162,
+        "avg": 0.98,
+        "p50": 0.66,
+        "p90": 1.92,
+        "p99": 2.94,
+        "max": 10.36
+      },
+      "recordMs": {
+        "n": 161,
+        "avg": 0.02,
+        "p50": 0.02,
+        "p90": 0.04,
+        "p99": 0.09,
+        "max": 0.13
+      },
+      "over13_5ms": 31,
+      "framesFromProxy": 163,
+      "framesFromVector": 0,
+      "kind": "pan",
+      "mode": "proxy",
+      "n": 10000,
+      "scale": 0.25
+    },
+    {
+      "scenario": "zoom 0.5-2x vector n=10000 scale=0.25",
+      "frames": 41,
+      "fps": 16.3,
+      "totalMs": {
+        "n": 40,
+        "avg": 126.1,
+        "p50": 114.18,
+        "p90": 175.79,
+        "p99": 224.53,
+        "max": 224.53
+      },
+      "rasterMs": {
+        "n": 40,
+        "avg": 62.15,
+        "p50": 57.06,
+        "p90": 89.49,
+        "p99": 116.28,
+        "max": 116.28
+      },
+      "recordMs": {
+        "n": 39,
+        "avg": 10.5,
+        "p50": 9.88,
+        "p90": 15.03,
+        "p99": 19.98,
+        "max": 19.98
+      },
+      "over13_5ms": 40,
+      "framesFromProxy": 0,
+      "framesFromVector": 41,
+      "kind": "zoom 0.5-2x",
+      "mode": "vector",
+      "n": 10000,
+      "scale": 0.25
+    },
+    {
+      "scenario": "zoom 0.5-2x proxy n=10000 scale=0.25",
+      "frames": 162,
+      "fps": 64.8,
+      "totalMs": {
+        "n": 161,
+        "avg": 9.88,
+        "p50": 9.9,
+        "p90": 15.24,
+        "p99": 16.69,
+        "max": 17.49
+      },
+      "rasterMs": {
+        "n": 161,
+        "avg": 1.0,
+        "p50": 0.73,
+        "p90": 2.09,
+        "p99": 2.96,
+        "max": 3.33
+      },
+      "recordMs": {
+        "n": 160,
+        "avg": 0.02,
+        "p50": 0.02,
+        "p90": 0.06,
+        "p99": 0.09,
+        "max": 0.1
+      },
+      "over13_5ms": 36,
+      "framesFromProxy": 162,
+      "framesFromVector": 0,
+      "kind": "zoom 0.5-2x",
+      "mode": "proxy",
+      "n": 10000,
+      "scale": 0.25
+    },
+    {
+      "scenario": "gesture entry n=10000 scale=0.25",
+      "n": 10000,
+      "scale": 0.25,
+      "trials": 5,
+      "vectorWallMs": 34.1,
+      "proxyWallMs": 16.73,
+      "captureOnDemandWallMs": 173.13,
+      "returnToAccurateWallMs": 40.11,
+      "vectorSpanMs": 245.6,
+      "proxySpanMs": 20.47,
+      "captureOnDemandSpanMs": 167.12,
+      "returnToAccurateSpanMs": 141.9,
+      "vectorSpanMatched": 5,
+      "proxySpanMatched": 5,
+      "captureOnDemandSpanMatched": 5,
+      "returnToAccurateSpanMatched": 5
+    },
+    {
+      "scenario": "capture n=10000 scale=0.05",
+      "firstRecordMs": 26.4,
+      "firstImageMs": 242.43,
+      "secondRecordMs": 16.48,
+      "secondImageMs": 136.93,
+      "imageMB": 12.1,
+      "pixels": "2528x1250",
+      "rssDeltaMB": -2
+    },
+    {
+      "scenario": "pan vector n=10000 scale=0.05",
+      "frames": 20,
+      "fps": 8.0,
+      "totalMs": {
+        "n": 19,
+        "avg": 261.12,
+        "p50": 260.99,
+        "p90": 294.22,
+        "p99": 306.38,
+        "max": 306.38
+      },
+      "rasterMs": {
+        "n": 19,
+        "avg": 129.84,
+        "p50": 127.94,
+        "p90": 146.84,
+        "p99": 156.45,
+        "max": 156.45
+      },
+      "recordMs": {
+        "n": 18,
+        "avg": 19.01,
+        "p50": 20.27,
+        "p90": 22.65,
+        "p99": 25.46,
+        "max": 25.46
+      },
+      "over13_5ms": 19,
+      "framesFromProxy": 0,
+      "framesFromVector": 20,
+      "kind": "pan",
+      "mode": "vector",
+      "n": 10000,
+      "scale": 0.05
+    },
+    {
+      "scenario": "pan proxy n=10000 scale=0.05",
+      "frames": 162,
+      "fps": 64.7,
+      "totalMs": {
+        "n": 161,
+        "avg": 9.8,
+        "p50": 9.57,
+        "p90": 15.47,
+        "p99": 18.33,
+        "max": 25.29
+      },
+      "rasterMs": {
+        "n": 161,
+        "avg": 1.09,
+        "p50": 0.69,
+        "p90": 2.36,
+        "p99": 3.96,
+        "max": 12.44
+      },
+      "recordMs": {
+        "n": 160,
+        "avg": 0.02,
+        "p50": 0.02,
+        "p90": 0.05,
+        "p99": 0.07,
+        "max": 0.1
+      },
+      "over13_5ms": 39,
+      "framesFromProxy": 162,
+      "framesFromVector": 0,
+      "kind": "pan",
+      "mode": "proxy",
+      "n": 10000,
+      "scale": 0.05
+    },
+    {
+      "scenario": "zoom 0.5-2x vector n=10000 scale=0.05",
+      "frames": 20,
+      "fps": 7.7,
+      "totalMs": {
+        "n": 19,
+        "avg": 269.77,
+        "p50": 269.07,
+        "p90": 285.54,
+        "p99": 316.07,
+        "max": 316.07
+      },
+      "rasterMs": {
+        "n": 19,
+        "avg": 132.85,
+        "p50": 129.88,
+        "p90": 149.42,
+        "p99": 165.6,
+        "max": 165.6
+      },
+      "recordMs": {
+        "n": 18,
+        "avg": 21.14,
+        "p50": 22.05,
+        "p90": 29.13,
+        "p99": 30.92,
+        "max": 30.92
+      },
+      "over13_5ms": 19,
+      "framesFromProxy": 0,
+      "framesFromVector": 20,
+      "kind": "zoom 0.5-2x",
+      "mode": "vector",
+      "n": 10000,
+      "scale": 0.05
+    },
+    {
+      "scenario": "zoom 0.5-2x proxy n=10000 scale=0.05",
+      "frames": 162,
+      "fps": 64.6,
+      "totalMs": {
+        "n": 161,
+        "avg": 9.69,
+        "p50": 9.46,
+        "p90": 15.02,
+        "p99": 16.79,
+        "max": 19.72
+      },
+      "rasterMs": {
+        "n": 161,
+        "avg": 1.01,
+        "p50": 0.66,
+        "p90": 1.95,
+        "p99": 4.73,
+        "max": 9.97
+      },
+      "recordMs": {
+        "n": 160,
+        "avg": 0.02,
+        "p50": 0.02,
+        "p90": 0.04,
+        "p99": 0.08,
+        "max": 0.1
+      },
+      "over13_5ms": 33,
+      "framesFromProxy": 162,
+      "framesFromVector": 0,
+      "kind": "zoom 0.5-2x",
+      "mode": "proxy",
+      "n": 10000,
+      "scale": 0.05
+    },
+    {
+      "scenario": "gesture entry n=10000 scale=0.05",
+      "n": 10000,
+      "scale": 0.05,
+      "trials": 5,
+      "vectorWallMs": 43.71,
+      "proxyWallMs": 15.79,
+      "captureOnDemandWallMs": 176.08,
+      "returnToAccurateWallMs": 38.28,
+      "vectorSpanMs": 305.74,
+      "proxySpanMs": 16.0,
+      "captureOnDemandSpanMs": 171.16,
+      "returnToAccurateSpanMs": 158.43,
+      "vectorSpanMatched": 5,
+      "proxySpanMatched": 5,
+      "captureOnDemandSpanMatched": 5,
+      "returnToAccurateSpanMatched": 5
+    },
+    {
+      "scenario": "capture n=50000 scale=1.0",
+      "firstRecordMs": 67.15,
+      "firstImageMs": 32.9,
+      "secondRecordMs": 15.44,
+      "secondImageMs": 34.98,
+      "imageMB": 12.1,
+      "pixels": "2528x1250",
+      "rssDeltaMB": -34
+    },
+    {
+      "scenario": "pan vector n=50000 scale=1.0",
+      "frames": 83,
+      "fps": 32.7,
+      "totalMs": {
+        "n": 82,
+        "avg": 33.28,
+        "p50": 32.11,
+        "p90": 44.54,
+        "p99": 48.79,
+        "max": 48.92
+      },
+      "rasterMs": {
+        "n": 82,
+        "avg": 9.69,
+        "p50": 8.29,
+        "p90": 14.76,
+        "p99": 20.05,
+        "max": 24.33
+      },
+      "recordMs": {
+        "n": 81,
+        "avg": 15.18,
+        "p50": 14.19,
+        "p90": 21.7,
+        "p99": 25.92,
+        "max": 29.0
+      },
+      "over13_5ms": 82,
+      "framesFromProxy": 0,
+      "framesFromVector": 83,
+      "kind": "pan",
+      "mode": "vector",
+      "n": 50000,
+      "scale": 1.0
+    },
+    {
+      "scenario": "pan proxy n=50000 scale=1.0",
+      "frames": 163,
+      "fps": 65.1,
+      "totalMs": {
+        "n": 162,
+        "avg": 10.02,
+        "p50": 10.0,
+        "p90": 15.14,
+        "p99": 16.87,
+        "max": 17.9
+      },
+      "rasterMs": {
+        "n": 162,
+        "avg": 0.96,
+        "p50": 0.7,
+        "p90": 1.94,
+        "p99": 2.95,
+        "max": 3.56
+      },
+      "recordMs": {
+        "n": 161,
+        "avg": 0.03,
+        "p50": 0.02,
+        "p90": 0.06,
+        "p99": 0.09,
+        "max": 0.17
+      },
+      "over13_5ms": 40,
+      "framesFromProxy": 163,
+      "framesFromVector": 0,
+      "kind": "pan",
+      "mode": "proxy",
+      "n": 50000,
+      "scale": 1.0
+    },
+    {
+      "scenario": "zoom 0.5-2x vector n=50000 scale=1.0",
+      "frames": 81,
+      "fps": 32.3,
+      "totalMs": {
+        "n": 80,
+        "avg": 29.21,
+        "p50": 29.47,
+        "p90": 37.72,
+        "p99": 51.56,
+        "max": 51.81
+      },
+      "rasterMs": {
+        "n": 80,
+        "avg": 5.44,
+        "p50": 4.43,
+        "p90": 9.95,
+        "p99": 16.18,
+        "max": 17.43
+      },
+      "recordMs": {
+        "n": 79,
+        "avg": 15.8,
+        "p50": 13.73,
+        "p90": 22.78,
+        "p99": 31.42,
+        "max": 32.89
+      },
+      "over13_5ms": 80,
+      "framesFromProxy": 0,
+      "framesFromVector": 81,
+      "kind": "zoom 0.5-2x",
+      "mode": "vector",
+      "n": 50000,
+      "scale": 1.0
+    },
+    {
+      "scenario": "zoom 0.5-2x proxy n=50000 scale=1.0",
+      "frames": 162,
+      "fps": 64.6,
+      "totalMs": {
+        "n": 161,
+        "avg": 9.78,
+        "p50": 9.78,
+        "p90": 15.2,
+        "p99": 17.71,
+        "max": 19.48
+      },
+      "rasterMs": {
+        "n": 161,
+        "avg": 0.93,
+        "p50": 0.68,
+        "p90": 1.75,
+        "p99": 2.9,
+        "max": 3.12
+      },
+      "recordMs": {
+        "n": 160,
+        "avg": 0.02,
+        "p50": 0.02,
+        "p90": 0.05,
+        "p99": 0.07,
+        "max": 0.07
+      },
+      "over13_5ms": 36,
+      "framesFromProxy": 162,
+      "framesFromVector": 0,
+      "kind": "zoom 0.5-2x",
+      "mode": "proxy",
+      "n": 50000,
+      "scale": 1.0
+    },
+    {
+      "scenario": "gesture entry n=50000 scale=1.0",
+      "n": 50000,
+      "scale": 1.0,
+      "trials": 5,
+      "vectorWallMs": 30.6,
+      "proxyWallMs": 16.39,
+      "captureOnDemandWallMs": 77.94,
+      "returnToAccurateWallMs": 37.26,
+      "vectorSpanMs": 38.72,
+      "proxySpanMs": 9.97,
+      "captureOnDemandSpanMs": 67.01,
+      "returnToAccurateSpanMs": 41.55,
+      "vectorSpanMatched": 5,
+      "proxySpanMatched": 5,
+      "captureOnDemandSpanMatched": 5,
+      "returnToAccurateSpanMatched": 5
+    },
+    {
+      "scenario": "capture n=50000 scale=0.25",
+      "firstRecordMs": 487.19,
+      "firstImageMs": 383.65,
+      "secondRecordMs": 74.75,
+      "secondImageMs": 385.85,
+      "imageMB": 12.1,
+      "pixels": "2528x1250",
+      "rssDeltaMB": 159
+    },
+    {
+      "scenario": "pan vector n=50000 scale=0.25",
+      "frames": 21,
+      "fps": 8.3,
+      "totalMs": {
+        "n": 20,
+        "avg": 248.33,
+        "p50": 250.91,
+        "p90": 270.76,
+        "p99": 288.69,
+        "max": 288.69
+      },
+      "rasterMs": {
+        "n": 20,
+        "avg": 122.11,
+        "p50": 123.24,
+        "p90": 139.01,
+        "p99": 146.91,
+        "max": 146.91
+      },
+      "recordMs": {
+        "n": 19,
+        "avg": 41.32,
+        "p50": 40.5,
+        "p90": 47.02,
+        "p99": 51.41,
+        "max": 51.41
+      },
+      "over13_5ms": 20,
+      "framesFromProxy": 0,
+      "framesFromVector": 21,
+      "kind": "pan",
+      "mode": "vector",
+      "n": 50000,
+      "scale": 0.25
+    },
+    {
+      "scenario": "pan proxy n=50000 scale=0.25",
+      "frames": 162,
+      "fps": 64.5,
+      "totalMs": {
+        "n": 161,
+        "avg": 9.93,
+        "p50": 10.07,
+        "p90": 15.34,
+        "p99": 18.55,
+        "max": 20.74
+      },
+      "rasterMs": {
+        "n": 161,
+        "avg": 1.04,
+        "p50": 0.67,
+        "p90": 2.08,
+        "p99": 4.06,
+        "max": 6.3
+      },
+      "recordMs": {
+        "n": 160,
+        "avg": 0.02,
+        "p50": 0.02,
+        "p90": 0.05,
+        "p99": 0.07,
+        "max": 0.2
+      },
+      "over13_5ms": 33,
+      "framesFromProxy": 162,
+      "framesFromVector": 0,
+      "kind": "pan",
+      "mode": "proxy",
+      "n": 50000,
+      "scale": 0.25
+    },
+    {
+      "scenario": "zoom 0.5-2x vector n=50000 scale=0.25",
+      "frames": 51,
+      "fps": 20.1,
+      "totalMs": {
+        "n": 50,
+        "avg": 93.14,
+        "p50": 77.26,
+        "p90": 144.42,
+        "p99": 220.79,
+        "max": 220.79
+      },
+      "rasterMs": {
+        "n": 50,
+        "avg": 47.09,
+        "p50": 39.23,
+        "p90": 75.63,
+        "p99": 112.81,
+        "max": 112.81
+      },
+      "recordMs": {
+        "n": 49,
+        "avg": 23.45,
+        "p50": 22.78,
+        "p90": 28.97,
+        "p99": 36.53,
+        "max": 36.53
+      },
+      "over13_5ms": 50,
+      "framesFromProxy": 0,
+      "framesFromVector": 51,
+      "kind": "zoom 0.5-2x",
+      "mode": "vector",
+      "n": 50000,
+      "scale": 0.25
+    },
+    {
+      "scenario": "zoom 0.5-2x proxy n=50000 scale=0.25",
+      "frames": 163,
+      "fps": 65.1,
+      "totalMs": {
+        "n": 162,
+        "avg": 9.69,
+        "p50": 9.44,
+        "p90": 15.18,
+        "p99": 16.94,
+        "max": 18.12
+      },
+      "rasterMs": {
+        "n": 162,
+        "avg": 1.05,
+        "p50": 0.71,
+        "p90": 2.23,
+        "p99": 2.89,
+        "max": 4.42
+      },
+      "recordMs": {
+        "n": 161,
+        "avg": 0.02,
+        "p50": 0.01,
+        "p90": 0.04,
+        "p99": 0.07,
+        "max": 0.25
+      },
+      "over13_5ms": 36,
+      "framesFromProxy": 163,
+      "framesFromVector": 0,
+      "kind": "zoom 0.5-2x",
+      "mode": "proxy",
+      "n": 50000,
+      "scale": 0.25
+    },
+    {
+      "scenario": "gesture entry n=50000 scale=0.25",
+      "n": 50000,
+      "scale": 0.25,
+      "trials": 5,
+      "vectorWallMs": 62.5,
+      "proxyWallMs": 15.88,
+      "captureOnDemandWallMs": 474.56,
+      "returnToAccurateWallMs": 58.75,
+      "vectorSpanMs": 246.86,
+      "proxySpanMs": 14.7,
+      "captureOnDemandSpanMs": 463.76,
+      "returnToAccurateSpanMs": 171.9,
+      "vectorSpanMatched": 5,
+      "proxySpanMatched": 5,
+      "captureOnDemandSpanMatched": 5,
+      "returnToAccurateSpanMatched": 5
+    },
+    {
+      "scenario": "capture n=50000 scale=0.05",
+      "firstRecordMs": 130.62,
+      "firstImageMs": 1413.52,
+      "secondRecordMs": 86.21,
+      "secondImageMs": 542.25,
+      "imageMB": 12.1,
+      "pixels": "2528x1250",
+      "rssDeltaMB": 123
+    },
+    {
+      "scenario": "pan vector n=50000 scale=0.05",
+      "frames": 12,
+      "fps": 2.1,
+      "totalMs": {
+        "n": 10,
+        "avg": 931.69,
+        "p50": 948.53,
+        "p90": 1031.72,
+        "p99": 1054.02,
+        "max": 1054.02
+      },
+      "rasterMs": {
+        "n": 10,
+        "avg": 463.51,
+        "p50": 495.56,
+        "p90": 521.46,
+        "p99": 541.92,
+        "max": 541.92
+      },
+      "recordMs": {
+        "n": 10,
+        "avg": 105.09,
+        "p50": 107.28,
+        "p90": 127.92,
+        "p99": 147.1,
+        "max": 147.1
+      },
+      "over13_5ms": 10,
+      "framesFromProxy": 0,
+      "framesFromVector": 12,
+      "kind": "pan",
+      "mode": "vector",
+      "n": 50000,
+      "scale": 0.05
+    },
+    {
+      "scenario": "pan proxy n=50000 scale=0.05",
+      "frames": 162,
+      "fps": 64.6,
+      "totalMs": {
+        "n": 162,
+        "avg": 10.07,
+        "p50": 9.79,
+        "p90": 16.19,
+        "p99": 19.3,
+        "max": 20.02
+      },
+      "rasterMs": {
+        "n": 162,
+        "avg": 1.16,
+        "p50": 0.66,
+        "p90": 2.42,
+        "p99": 8.99,
+        "max": 12.98
+      },
+      "recordMs": {
+        "n": 160,
+        "avg": 0.02,
+        "p50": 0.01,
+        "p90": 0.04,
+        "p99": 0.07,
+        "max": 0.12
+      },
+      "over13_5ms": 40,
+      "framesFromProxy": 162,
+      "framesFromVector": 0,
+      "kind": "pan",
+      "mode": "proxy",
+      "n": 50000,
+      "scale": 0.05
+    },
+    {
+      "scenario": "zoom 0.5-2x vector n=50000 scale=0.05",
+      "frames": 12,
+      "fps": 1.9,
+      "totalMs": {
+        "n": 10,
+        "avg": 1091.24,
+        "p50": 1100.87,
+        "p90": 1171.47,
+        "p99": 1236.03,
+        "max": 1236.03
+      },
+      "rasterMs": {
+        "n": 10,
+        "avg": 538.58,
+        "p50": 537.31,
+        "p90": 593.42,
+        "p99": 596.34,
+        "max": 596.34
+      },
+      "recordMs": {
+        "n": 10,
+        "avg": 115.31,
+        "p50": 115.54,
+        "p90": 126.95,
+        "p99": 131.56,
+        "max": 131.56
+      },
+      "over13_5ms": 10,
+      "framesFromProxy": 0,
+      "framesFromVector": 12,
+      "kind": "zoom 0.5-2x",
+      "mode": "vector",
+      "n": 50000,
+      "scale": 0.05
+    },
+    {
+      "scenario": "zoom 0.5-2x proxy n=50000 scale=0.05",
+      "frames": 161,
+      "fps": 64.1,
+      "totalMs": {
+        "n": 161,
+        "avg": 10.05,
+        "p50": 9.54,
+        "p90": 15.42,
+        "p99": 17.22,
+        "max": 25.67
+      },
+      "rasterMs": {
+        "n": 161,
+        "avg": 1.16,
+        "p50": 0.67,
+        "p90": 2.23,
+        "p99": 10.89,
+        "max": 12.26
+      },
+      "recordMs": {
+        "n": 159,
+        "avg": 0.02,
+        "p50": 0.02,
+        "p90": 0.04,
+        "p99": 0.09,
+        "max": 0.12
+      },
+      "over13_5ms": 38,
+      "framesFromProxy": 161,
+      "framesFromVector": 0,
+      "kind": "zoom 0.5-2x",
+      "mode": "proxy",
+      "n": 50000,
+      "scale": 0.05
+    },
+    {
+      "scenario": "gesture entry n=50000 scale=0.05",
+      "n": 50000,
+      "scale": 0.05,
+      "trials": 5,
+      "vectorWallMs": 491.66,
+      "proxyWallMs": 16.81,
+      "captureOnDemandWallMs": 630.66,
+      "returnToAccurateWallMs": 119.94,
+      "vectorSpanMs": null,
+      "proxySpanMs": 29.24,
+      "captureOnDemandSpanMs": 627.54,
+      "returnToAccurateSpanMs": null,
+      "vectorSpanMatched": 0,
+      "proxySpanMatched": 5,
+      "captureOnDemandSpanMatched": 5,
+      "returnToAccurateSpanMatched": 0
+    },
+    {
+      "scenario": "memory desktop 1264x625 @1",
+      "imageOnlyRssDeltaMB": 0,
+      "plan": "2528x1250 margin 0.50 quality 1.00",
+      "imageMB": 12.1,
+      "firstCaptureMs": 245.85,
+      "secondCaptureMs": 44.0,
+      "rssDeltaMB": 21
+    },
+    {
+      "scenario": "memory desktop 1920x1080 @1",
+      "imageOnlyRssDeltaMB": 0,
+      "plan": "3840x2160 margin 0.50 quality 1.00",
+      "imageMB": 31.6,
+      "firstCaptureMs": 306.26,
+      "secondCaptureMs": 118.77,
+      "rssDeltaMB": 35
+    },
+    {
+      "scenario": "memory desktop 4k @1",
+      "imageOnlyRssDeltaMB": 0,
+      "plan": "4608x2592 margin 0.10 quality 1.00",
+      "imageMB": 45.6,
+      "firstCaptureMs": 214.44,
+      "secondCaptureMs": 121.29,
+      "rssDeltaMB": -12
+    },
+    {
+      "scenario": "memory phone FHD+ @2.75",
+      "imageOnlyRssDeltaMB": 0,
+      "plan": "2160x4560 margin 0.50 quality 1.00",
+      "imageMB": 37.6,
+      "firstCaptureMs": 28.7,
+      "secondCaptureMs": 43.81,
+      "rssDeltaMB": 11
+    },
+    {
+      "scenario": "memory phone QHD+ @3.5",
+      "imageOnlyRssDeltaMB": 0,
+      "plan": "2160x4560 margin 0.25 quality 1.00",
+      "imageMB": 37.6,
+      "firstCaptureMs": 34.15,
+      "secondCaptureMs": 15.65,
+      "rssDeltaMB": 7
+    },
+    {
+      "scenario": "memory tablet @2",
+      "imageOnlyRssDeltaMB": 0,
+      "plan": "5120x3200 margin 0.50 quality 1.00",
+      "imageMB": 62.5,
+      "firstCaptureMs": 75.61,
+      "secondCaptureMs": 71.12,
+      "rssDeltaMB": 37
+    },
+    {
+      "scenario": "edit invalidation n=10000",
+      "commitOperationMs": 1.49,
+      "proxyStillValidAfterEdit": false,
+      "firstFrameAfterCommitMs": 19.45,
+      "recaptureMs": 71.9
+    },
+    {
+      "scenario": "selection drag n=10000, 20 strokes, scene edited every frame",
+      "frames": 123,
+      "fps": 49.0,
+      "totalMs": {
+        "n": 122,
+        "avg": 27.96,
+        "p50": 26.05,
+        "p90": 39.96,
+        "p99": 45.61,
+        "max": 47.47
+      },
+      "rasterMs": {
+        "n": 122,
+        "avg": 13.77,
+        "p50": 12.52,
+        "p90": 18.59,
+        "p99": 25.07,
+        "max": 30.66
+      },
+      "recordMs": {
+        "n": 121,
+        "avg": 5.91,
+        "p50": 5.62,
+        "p90": 8.33,
+        "p99": 14.49,
+        "max": 17.7
+      },
+      "over13_5ms": 122,
+      "framesFromProxy": 0,
+      "framesFromVector": 123,
+      "split": false
+    },
+    {
+      "scenario": "selection drag n=10000, 20 strokes, committed layer still + selection overlay",
+      "frames": 156,
+      "fps": 62.1,
+      "totalMs": {
+        "n": 155,
+        "avg": 24.48,
+        "p50": 24.11,
+        "p90": 33.18,
+        "p99": 41.78,
+        "max": 46.89
+      },
+      "rasterMs": {
+        "n": 155,
+        "avg": 13.45,
+        "p50": 12.62,
+        "p90": 18.57,
+        "p99": 25.5,
+        "max": 32.81
+      },
+      "recordMs": {
+        "n": 0
+      },
+      "over13_5ms": 152,
+      "framesFromProxy": 0,
+      "framesFromVector": 0,
+      "split": true
+    },
+    {
+      "scenario": "draw live stroke over committed layer n=10000 (recorded vector)",
+      "frames": 188,
+      "fps": 62.6,
+      "totalMs": {
+        "n": 187,
+        "avg": 24.95,
+        "p50": 24.01,
+        "p90": 34.07,
+        "p99": 42.0,
+        "max": 44.56
+      },
+      "rasterMs": {
+        "n": 187,
+        "avg": 14.01,
+        "p50": 12.76,
+        "p90": 20.18,
+        "p99": 26.02,
+        "max": 33.29
+      },
+      "recordMs": {
+        "n": 0
+      },
+      "over13_5ms": 187,
+      "framesFromProxy": 0,
+      "framesFromVector": 0,
+      "committedAsBitmap": false
+    },
+    {
+      "scenario": "draw live stroke over committed layer n=10000 (bitmap)",
+      "frames": 195,
+      "fps": 64.7,
+      "totalMs": {
+        "n": 194,
+        "avg": 9.65,
+        "p50": 9.82,
+        "p90": 15.24,
+        "p99": 17.25,
+        "max": 20.06
+      },
+      "rasterMs": {
+        "n": 194,
+        "avg": 1.04,
+        "p50": 0.71,
+        "p90": 2.19,
+        "p99": 3.85,
+        "max": 4.26
+      },
+      "recordMs": {
+        "n": 0
+      },
+      "over13_5ms": 40,
+      "framesFromProxy": 0,
+      "framesFromVector": 0,
+      "committedAsBitmap": true
+    },
+    {
+      "scenario": "selection drag n=10000, 20 strokes, unselected strokes as bitmap",
+      "frames": 149,
+      "fps": 59.4,
+      "totalMs": {
+        "n": 148,
+        "avg": 11.1,
+        "p50": 10.61,
+        "p90": 17.43,
+        "p99": 25.49,
+        "max": 27.24
+      },
+      "rasterMs": {
+        "n": 148,
+        "avg": 1.37,
+        "p50": 1.19,
+        "p90": 2.45,
+        "p99": 3.22,
+        "max": 4.02
+      },
+      "recordMs": {
+        "n": 0
+      },
+      "over13_5ms": 48,
+      "framesFromProxy": 0,
+      "framesFromVector": 0,
+      "bitmapCaptureAtDragStartMs": 61.41
+    }
+  ]
+}

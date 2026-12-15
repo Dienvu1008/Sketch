@@ -1,0 +1,6 @@
+desktop 1264x625 @1                            margin 0.50  quality 1.00  2528x1250  12.1 MB   (full viewport alone: 3.0 MB)
+desktop 1920x1080 @1                           margin 0.50  quality 1.00  3840x2160  31.6 MB   (full viewport alone: 7.9 MB)
+desktop 4k 3840x2160 @1                        margin 0.10  quality 1.00  4608x2592  45.6 MB   (full viewport alone: 31.6 MB)
+phone FHD+ 1080x2280 px @2.75 (393x829 dp)     margin 0.50  quality 1.00  2160x4560  37.6 MB   (full viewport alone: 9.4 MB)
+phone QHD+ 1440x3040 px @3.5 (411x869 dp)      margin 0.25  quality 1.00  2160x4560  37.6 MB   (full viewport alone: 16.7 MB)
+tablet 2560x1600 @2                            margin 0.50  quality 1.00  5120x3200  62.5 MB   (full viewport alone: 15.6 MB)

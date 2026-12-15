@@ -1,82 +1,87 @@
-# ADR-0005: Canonical storage encoding for scenes
+# ADR-0005: Canonical storage encoding (SKCH)
 
-- Status: **Proposed (recommendation with measurements; format NOT declared stable)**
-- Blocked on: real device captures (all numbers below are synthetic), the LifeFlow revision and sync design (S5), Android decode timings
-- Evidence: `packages/sketch_engine/benchmark/storage_bench.dart`, `memory_bench.dart`; raw output in `docs/sketch/results/storage_bench.txt`, `memory_bench.txt`; tests in `codec_test.dart`
+- Status: **Proposed. The architecture is approved by the owner; the format is NOT frozen.**
+- Blocked on: real S Pen captures (all data below is synthetic), review of the final format contract.
+- Evidence: `codec_json.dart`, `codec_binary.dart`; tests `codec_test.dart`, `storage_test.dart`; benchmarks `storage_bench.dart`, `open_bench.dart`, `memory_bench.dart`; results `docs/sketch/results/storage_bench.txt`, `open_bench.txt`, `memory_bench.txt` (S2)
 
-## Recommendation
+## Approved conceptual model (owner decision, S3)
 
-Canonical persisted form: the **SKCH container**: a canonical JSON structure (scene without samples) followed by one **sample block (SSB v1)** per stroke, a length table, and a CRC-32. No compression inside the engine. Canonical JSON (samples inline) stays as the debug and interchange form.
+- One `SketchDocument` is the document-level aggregate. LifeFlow manages its identity, authorization and revisions. Strokes are **not** LifeFlow entities and get no revisions of their own.
+- SKCH is the document serialization container, owned by Sketch.
+- Stroke samples are independently addressable binary blocks inside it. Each block has a stable identity (its index, which the structure references), location and length (block table), and integrity (its own CRC-32).
+- Moving, rotating or restyling a stroke never rewrites its sample bytes.
+- General compression is left to the persistence layer. gzip is not enabled in the codec.
 
-Why not freeze it: the datasets are synthetic, the container's structure part is larger than it needs to be (see below), and LifeFlow may want per-stroke storage instead of one body (decided in S5).
+## Format (provisional v1)
 
-## Versions
+```
+'S','K','C','H'  u16 container version (1)  u16 flags (0, reserved)
+u32 structure length   structure: canonical JSON (UTF-8), ink members are {"blob": i, "count": n}
+u32 block count        block table: per block u32 length, u32 CRC-32 of the block
+blocks                 SSB v1 sample blocks, concatenated in the structure's ink order
+u32 CRC-32 of everything before it
+```
 
-| Layer | Version | Where | Policy |
-|---|---|---|---|
-| Document schema | `formatVersion` = 1 | structure JSON and inline JSON | newer: `UnsupportedFormatVersion`, never overwritten; older: migration registry `Map<int, Migration>` (no real migrations exist yet; the mechanism is tested with a stand-in) |
-| Container | `containerVersion` = 1 (u16) | header | newer: `UnsupportedFormatVersion`; reserved flags must be 0 |
-| Sample block | block version = 1 (u8) | first byte of each block | newer: `UnsupportedFormatVersion`; reserved flag bits must be 0 |
+The SSB v1 sample block is unchanged from S2: version byte, flags (2 bits per optional column: absent / all present / sparse with presence bitmap), varint count, float64 x and y columns, zigzag-varint int64 timestamp deltas, float64 pressure, tilt and azimuth columns. Little endian.
 
-Layout: `SKCH`, u16 container version, u16 flags, u32 structure length, structure (UTF-8 JSON), u32 blob count, blob lengths (u32 each), blobs, CRC-32 of everything before it. A sample block is: version, flags (2 bits per optional column: absent, all present, sparse), varint count, float64 x column, float64 y column, zigzag-varint timestamp deltas (int64, exact), then pressure, tilt, azimuth columns (float64; sparse columns carry a presence bitmap). All little endian.
+S3 changes to the structure JSON:
 
-## Measurements
+- **Style table.** `brushes` holds each distinct brush configuration once. A stroke stores `"brush": <index>` and, only when it differs, `"brushOverride": {"width": w}`. Width is the only per-stroke override, because strokes of one style commonly differ only in width (width scales with zoom). Any other difference gives the stroke its own table entry, so nothing is approximated. An inline brush object is still accepted on read.
+- **Required features.** `requires` lists features a reader must understand. A reader that does not know a listed feature refuses the document with `UnsupportedFeature` instead of loading it partly. v1 writers write `[]`.
+- **Per-block CRC** in the block table.
 
-Windows 11, i5-12400F, Dart 3.13.2 AOT (`dart compile exe`), best of 3. 10,000 strokes, 998,231 samples, mean 100 samples per stroke. Synthetic, deterministic (`benchmark/gen.dart`): coordinates are full-entropy float64, pressure is float32 widened to float64 (what Android delivers), timestamps jitter around 120 Hz.
+## Compatibility rules
 
-| Variant (lossless) | Size | Bytes/sample | Encode | Decode | + gzip size | gzip encode | gzip decode |
-|---|---|---|---|---|---|---|---|
-| Canonical JSON, whole document | 80.0 MB | 84.1 | 1,020 ms | 694 ms | 28.4 MB | 1,590 ms | 212 ms |
-| Fixed-width float64 records, samples only | 45.7 MB | 48.0 | 26 ms | 30 ms | 21.0 MB | 577 ms | 100 ms |
-| SSB v1 columnar, samples only | 25.8 MB | 27.1 | 26 ms | 67 ms | 18.0 MB | 562 ms | 78 ms |
-| SSB v1 + XOR-with-previous on x and y (bench-local) | 25.8 MB | 27.1 | 51 ms | 73 ms | 17.3 MB | 580 ms | 75 ms |
-| **SKCH container, whole document** | 30.2 MB | 31.7 | 189 ms | 240 ms | 18.4 MB | 588 ms | 86 ms |
-
-With tilt and azimuth present on every sample: JSON 106.4 MB, SSB 41.0 MB, container 45.4 MB (19.0 MB gzipped). With coordinates snapped to a 1/64 grid (a best case, not a claim about devices): JSON 62.0 MB, SSB 25.8 MB, container 30.2 MB, container gzipped 8.8 MB.
-
-Reading the numbers:
-
-- Columnar SSB is 44 % smaller than fixed-width records and 3.1x smaller than JSON (the whole container is 2.7x smaller). SSB encoding is 39x faster than JSON; the whole container, which also writes the structure JSON and the CRC, is 5.4x faster to encode and 2.9x faster to decode.
-- **Lossless compression** (gzip, level 6, `dart:io`) adds a further 40 % reduction on realistic data (30.2 to 18.4 MB) but costs 590 ms to compress the 10,000-stroke scene. Its benefit depends on data: with grid-quantized coordinates it is 3.4x. It belongs to the persistence layer (LifeFlow already has a compressing export path), not to the engine, which must stay free of `dart:io`.
-- The XOR transform gains 3.8 % after gzip and doubles encode time. **Not adopted.**
-- The container's structure JSON is 4.4 MB for 10,000 strokes (about 445 bytes per element): the brush configuration is repeated per stroke. A shared-style table would cut it by a large factor; to do before freezing.
-
-**Memory when loaded** (separate process per variant, `results/memory_bench.txt`; baseline process 13 MB):
-
-| In memory as | RSS delta | Process peak |
-|---|---|---|
-| Columnar `InkData` (production model) | +97 MB | 141 MB |
-| One `StrokeSample` object per sample | +151 MB | 194 MB |
-| Decoded JSON tree (intermediate) | +148 MB | 324 MB |
-| JSON text decoded into the document | +188 MB | 362 MB |
-
-**Random access and partial loading.** Opening a container (CRC over 30 MB plus parsing the structure) takes 130 ms; then one stroke's samples decode in about 100 microseconds, including a scan of the 10,000-entry structure. JSON has no partial read: 694 ms for any stroke. `readStroke` and `readBlob` are tested.
-
-**Incremental updates** (10,000-stroke base):
-
-| Change | JSON | Container |
-|---|---|---|
-| Add one stroke | rewrite 80 MB | structure (4.4 MB) + 4.0 KB new block |
-| Move one stroke | rewrite 80 MB | structure only; 0 new bytes of samples |
-| Change one stroke's color | rewrite 80 MB | structure only; 0 new bytes of samples |
-
-Blocks are deterministic and unchanged by moves, recolors or re-ordering, so a host can store them content-addressed and share them across revisions. Whether LifeFlow stores the container as one body or the parts separately is an S5 decision.
-
-## Compatibility and migration
-
-JSON: self-describing, tolerant (unknown members are preserved in `extra`), trivial migrations. Binary: each layer carries its own version byte; adding an optional column needs a new block flag mode (a new block version), adding a structure member needs nothing. A block version bump keeps readers for old versions, since stored data is never rewritten silently. Migrations run on the structure JSON before validation.
-
-## Validation and errors
-
-Every decode path reports `SketchFormatException` with a path, a code and a message (`blob[17]: truncated: need 800 more bytes for x and y columns of 100 samples but only 12 remain`), never a bare `RangeError`. Tested: every possible truncation of a block and of a container (sampled), 300 random bit flips in a block, 200 flips in a whole container with the CRC check off, corrupt headers, reserved flags, newer versions, non-finite floats, oversize counts.
+| Situation | Behavior |
+|---|---|
+| Newer `formatVersion`, container version or block version | `UnsupportedFormatVersion`; the host shows it as unreadable and must not save over it (the example app refuses to open it and leaves the file unchanged, tested) |
+| Unknown entry in `requires` | `UnsupportedFeature`; refused, not partly loaded (tested) |
+| Unknown JSON members (document, layer, element) | Preserved in `extra` and written back (tested) |
+| Unknown element type | Error with path and code `unknown-type`, never dropped silently (tested) |
+| Older `formatVersion` | Migration chain `Map<int, Migration>` on the structure JSON before validation. No real migration exists yet; the mechanism is tested |
+| Reserved flags set, column mode 3 | Error |
+| Block table length past the end, lengths that do not add up, structure pointing at a missing block, damaged block | Error with path and code (`truncated`, `length-mismatch`, `bad-reference`, `block-checksum`), tested |
+| Whole-file CRC mismatch | Error `checksum`. A host that trusts its storage may skip the whole-file CRC; each block is still checked on read unless `verifyBlocks: false` |
 
 ## Precision
 
-Nothing is quantized. Coordinates, pressure, tilt and azimuth are float64; timestamps are int64; tests compare bit patterns (`-0.0`, `5e-324`, `1.8e308`, float32-origin values). The word "lossless" is used only for this. Float32 storage is not used and is not offered.
+Coordinates, pressure, tilt and azimuth are float64 and timestamps int64, all stored bit for bit. Tests compare `-0.0`, `5e-324`, `1.8e308`, float32-origin pressures and int64 extremes. Nothing is quantized, and float32 storage is not offered. The brush table stores the same doubles as before, so restyled strokes round-trip exactly (tested).
 
-## Open questions
+## Measurements
 
-1. Real captures: does the compression ratio hold on S Pen data? (device checklist step 7, to add captures)
-2. Shared style table to shrink the structure.
-3. Whole-container versus per-stroke storage in LifeFlow, and sync granularity.
-4. Decode time on Android.
+Windows 11, i5-12400F, Dart 3.13.2 AOT, best of 3 to 5. Synthetic data from `benchmark/gen.dart`: 10,000 strokes, 998,231 samples, mean 100 samples per stroke, full-entropy float64 coordinates, float32-origin pressure.
+
+**Size and whole-document speed** (S3 after the style table, S2 values in brackets):
+
+| | Size | Encode | Decode | gzip size (persistence layer, not the codec) |
+|---|---|---|---|---|
+| Canonical JSON | 78.1 MB (80.0) | 1,022 to 1,118 ms | 687 to 689 ms | 28.4 MB |
+| SKCH container | **28.3 MB** (30.2) | 281 ms (189) | 292 to 300 ms (240) | 18.5 MB |
+| Structure part of the container | **2,495 KB** (4,458) | | | |
+| SSB blocks alone | 25.8 MB | 29 ms | 68 to 70 ms | 18.0 MB |
+
+The style table cut the structure by 44 %, about 250 bytes per element instead of 445. Encode and decode became slower (189 to 281 ms, 240 to about 300 ms) because every block is now hashed (25.8 MB of CRC-32) and every stroke's style is keyed by encoding its brush. Both costs can be reduced (faster CRC, keying by object identity) if they matter; they do not change the format. With tilt and azimuth on every sample the container is 43.5 MB (19.1 MB gzipped); with grid-quantized coordinates (a best case, not a device claim) 28.3 MB and 8.9 MB gzipped.
+
+**Opening versus decoding** (`open_bench.txt`, ms unless noted):
+
+| Strokes (samples) | File | Open with file CRC | of which CRC / structure / table | Open without file CRC | One stroke, block CRC on / off | 900 strokes | All strokes | Whole document |
+|---|---|---|---|---|---|---|---|---|
+| 1,000 (99 k) | 2.8 MB | 10.0 | 9.0 / 1.9 / 0.0 | 1.5 | 15 / 7 us | 12.0 | 13.4 | 27.6 |
+| 10,000 (998 k) | 28.3 MB | 103 | 86 / 19 / 0.1 | 19.4 | 31 / 32 us | 13.0 | 138 | 305 |
+| 50,000 (1.5 M, 30 samples each) | 51.5 MB | 297 | 158 / 155 / 1.5 | 150 | 96 / 63 us | 3.9 | 218 | 740 |
+
+Opening is dominated by the whole-file CRC and by parsing the structure JSON. Decoding one stroke is microseconds once open: the stroke-to-block index is built lazily on the first lookup, so `readStroke` is O(1). The S2 figure of about 100 us included a linear scan. At 50,000 strokes the structure JSON parse alone is 155 ms. That is the next thing to shrink if very large documents matter, for example with a compact binary structure. That would be a format change, so it is not done now.
+
+**Updating one stroke without touching others.** `encodeDocumentParts` returns the structure and the blocks separately, and `assembleContainer` reproduces the container byte for byte (tested). After editing one stroke's samples in a 30-stroke document, 29 of 30 blocks are byte-identical. A host that kept the old blocks and stored only the new one assembles the identical container (tested). After a move, a recolor or adding a stroke (10,000-stroke document), the container needs a new structure (2.5 MB) plus 0 KB, 0 KB or 4 KB of new block bytes, while JSON rewrites 78 MB. The S3 integration therefore keeps the document as one aggregate (owner decision), and leaves room for a host to store blocks content-addressed later.
+
+**Memory** (S2, unchanged by S3): loaded columnar +97 MB for 10,000 strokes, against +151 MB with one object per sample and +188 MB from JSON.
+
+**Compression.** gzip on the container saves 35 % on realistic data (28.3 to 18.5 MB) for about 640 ms of compression time and 81 ms of decompression. On grid-quantized data it saves 69 %. **Not enabled.** It belongs to the persistence layer, and LifeFlow already compresses exports.
+
+## Open before freezing
+
+1. Re-run every number on real S Pen captures (device checklist step 7), especially compressibility and whether coordinates arrive quantized.
+2. Contract review: the style-table override rule (width only), the `requires` mechanism, per-block CRC versus one hash, and whether block identity should be a content hash rather than an index.
+3. Faster CRC and style keying if encode time matters on Android.
+4. Structure size and parse time for very large documents.
+5. Android decode timings.

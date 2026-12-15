@@ -61,3 +61,10 @@ The copy-on-write scene costs more than queries: adding one stroke takes 1.5 ms 
 ## Open
 
 Android numbers (Note10+); the Windows raster backend is Impeller, Android may differ; proxy quality and memory under overscan; the persistent-map question for very large scenes.
+
+## S3 update (status unchanged: Proposed)
+
+- Recommendation 3 was carried out: the gesture bitmap proxy was measured (ADR-0011) and integrated into the editor. On Windows, pan and zoom frames cost the same at every tested scene size (about 0.7 ms raster, 9 to 10 ms total p50, from 1,000 to 50,000 strokes), against 19 ms to 1.1 s for vectors.
+- Recommendation 2 is withdrawn. A tolerance-based LOD replaced the spacing-based one, and the visual check showed small loops collapsing at 1 px (ADR-0010). LOD stays off.
+- Recommendation 4 (tile batching) is not implemented. It remains a fallback that must keep z-order and pass a pixel comparison.
+- Still open: accurate rendering when the view is still is unchanged (for example 152 to 166 ms per frame at 10,000 strokes, scale 0.25, Windows), so the first frame after a large zoom-out is slow. Android numbers are missing entirely.

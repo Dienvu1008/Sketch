@@ -222,17 +222,20 @@ InkData decodeSampleBlock(Uint8List bytes, {int start = 0, int? end, String path
   return InkData.fromColumns(x: x, y: y, t: t, pressure: cols[0], tilt: cols[1], azimuth: cols[2]);
 }
 
+
 // =================================================================================================================
-// Container ("SKCH", version 1)
+// Container ("SKCH", version 1, provisional: not frozen until validated against real device captures)
 //
 //   'S','K','C','H'
 //   u16 container version (1), u16 flags (0, reserved)
 //   u32 structure length, structure bytes: canonical document JSON (UTF-8) whose ink members are {"blob": i, "count": n}
-//   u32 blob count, blob count x u32 blob length
-//   blobs, concatenated, in the order of the structure's ink elements
+//   u32 blob count
+//   blob count x (u32 length, u32 CRC-32 of the block)      the block table
+//   blocks, concatenated, in the order of the structure's ink elements
 //   u32 CRC-32 (IEEE) of every byte before it
 //
-// All integers little endian. Any blob can be located from the length table without decoding the others.
+// All integers little endian. A block's identity is its index in the table (the structure references it) and its
+// CRC-32 (content). Any block can be located from the table and validated on its own, without reading the others.
 // =================================================================================================================
 
 const int containerVersion = 1;
@@ -268,12 +271,24 @@ class _BlobSink implements InkSink {
   }
 }
 
-/// Encodes a document into the binary container. Deterministic: equal documents give equal bytes.
-Uint8List encodeDocumentBinary(SketchDocument d) {
+/// A container taken apart: the structure and each sample block as separate byte strings. A host that stores blocks
+/// content-addressed can keep unchanged blocks and replace only what changed, then [assembleContainer].
+class ContainerParts {
+  ContainerParts(this.structure, this.blocks);
+  final Uint8List structure;
+  final List<Uint8List> blocks;
+}
+
+ContainerParts encodeDocumentParts(SketchDocument d) {
   final sink = _BlobSink();
-  final structure = utf8.encode(jsonEncode(documentToJson(d, ink: sink)));
-  var total = 4 + 2 + 2 + 4 + structure.length + 4 + sink.blobs.length * 4 + 4;
-  for (final b in sink.blobs) {
+  final structure = Uint8List.fromList(utf8.encode(jsonEncode(documentToJson(d, ink: sink))));
+  return ContainerParts(structure, sink.blobs);
+}
+
+/// Builds the container bytes. Deterministic: the same parts give the same bytes.
+Uint8List assembleContainer(ContainerParts p) {
+  var total = 4 + 2 + 2 + 4 + p.structure.length + 4 + p.blocks.length * 8 + 4;
+  for (final b in p.blocks) {
     total += b.length;
   }
   final out = Uint8List(total);
@@ -284,23 +299,27 @@ Uint8List encodeDocumentBinary(SketchDocument d) {
   bd.setUint16(o, containerVersion, Endian.little);
   bd.setUint16(o + 2, 0, Endian.little);
   o += 4;
-  bd.setUint32(o, structure.length, Endian.little);
+  bd.setUint32(o, p.structure.length, Endian.little);
   o += 4;
-  out.setRange(o, o + structure.length, structure);
-  o += structure.length;
-  bd.setUint32(o, sink.blobs.length, Endian.little);
+  out.setRange(o, o + p.structure.length, p.structure);
+  o += p.structure.length;
+  bd.setUint32(o, p.blocks.length, Endian.little);
   o += 4;
-  for (final b in sink.blobs) {
+  for (final b in p.blocks) {
     bd.setUint32(o, b.length, Endian.little);
-    o += 4;
+    bd.setUint32(o + 4, crc32(b), Endian.little);
+    o += 8;
   }
-  for (final b in sink.blobs) {
+  for (final b in p.blocks) {
     out.setRange(o, o + b.length, b);
     o += b.length;
   }
   bd.setUint32(o, crc32(out, 0, o), Endian.little);
   return out;
 }
+
+/// Encodes a document into the binary container. Deterministic: equal documents give equal bytes.
+Uint8List encodeDocumentBinary(SketchDocument d) => assembleContainer(encodeDocumentParts(d));
 
 class _BlobSource implements InkSource {
   _BlobSource(this.reader);
@@ -317,13 +336,27 @@ class _BlobSource implements InkSource {
   }
 }
 
-/// Opens a binary container and reads it lazily: the structure is parsed once, each stroke's samples are decoded only
-/// when asked for.
-class SketchBinaryReader {
-  SketchBinaryReader._(this._bytes, this.structure, this._offsets, this._lengths);
+/// Where each phase of opening a container spent its time (microseconds). Opening is separate from decoding a stroke.
+class OpenTimings {
+  OpenTimings(this.checksumMicros, this.structureMicros, this.tableMicros);
+  final int checksumMicros, structureMicros, tableMicros;
+  int get totalMicros => checksumMicros + structureMicros + tableMicros;
+}
 
-  /// Validates the header, lengths and (unless disabled) the CRC-32, and parses the structure JSON.
-  factory SketchBinaryReader.open(Uint8List bytes, {bool verifyChecksum = true}) {
+/// Where a block sits in the container and what it must hash to.
+class BlockInfo {
+  const BlockInfo(this.offset, this.length, this.crc);
+  final int offset, length, crc;
+}
+
+/// Opens a binary container and reads it lazily: the structure is parsed once, each stroke's samples are decoded only
+/// when asked for. Every block is checked against its own CRC-32 when read (unless disabled), so a block read on its
+/// own is validated even when the whole-file CRC is skipped.
+class SketchBinaryReader {
+  SketchBinaryReader._(this._bytes, this.structure, this._blocks, this.openTimings, this.verifyBlocks);
+
+  /// Validates the header, lengths and (unless disabled) the whole-file CRC-32, and parses the structure JSON.
+  factory SketchBinaryReader.open(Uint8List bytes, {bool verifyChecksum = true, bool verifyBlocks = true}) {
     Never fail(String code, String msg) => throw SketchFormatException.single('container', code, msg);
     if (bytes.length < 4 + 4 + 4 + 4 + 4) fail('truncated', 'only ${bytes.length} bytes, too short for a container');
     for (var i = 0; i < 4; i++) {
@@ -335,11 +368,17 @@ class SketchBinaryReader {
     if (ver == 0) fail('bad-version', 'container version 0 does not exist');
     final flags = bd.getUint16(6, Endian.little);
     if (flags != 0) fail('unknown-flags', 'reserved container flags are set (0x${flags.toRadixString(16)})');
+    final sw = Stopwatch()..start();
+    var crcMicros = 0;
     if (verifyChecksum) {
       final stored = bd.getUint32(bytes.length - 4, Endian.little);
       final actual = crc32(bytes, 0, bytes.length - 4);
+      crcMicros = sw.elapsedMicroseconds;
       if (stored != actual) fail('checksum', 'CRC-32 mismatch: stored ${stored.toRadixString(16)}, computed ${actual.toRadixString(16)}; the data is damaged');
     }
+    sw
+      ..reset()
+      ..start();
     var o = 8;
     final sl = bd.getUint32(o, Endian.little);
     o += 4;
@@ -352,35 +391,55 @@ class SketchBinaryReader {
     }
     if (parsed is! Map<String, Object?>) fail('bad-structure', 'structure must be a JSON object');
     o += sl;
+    final structMicros = sw.elapsedMicroseconds;
+    sw
+      ..reset()
+      ..start();
     final count = bd.getUint32(o, Endian.little);
     o += 4;
-    if (o + count * 4 + 4 > bytes.length) fail('truncated', 'blob table of $count entries runs past the end of the data');
-    final lengths = List<int>.filled(count, 0);
-    final offsets = List<int>.filled(count, 0);
+    if (o + count * 8 + 4 > bytes.length) fail('truncated', 'block table of $count entries runs past the end of the data');
+    final lengths = List<int>.filled(count, 0), crcs = List<int>.filled(count, 0);
     var sum = 0;
     for (var i = 0; i < count; i++) {
-      lengths[i] = bd.getUint32(o + i * 4, Endian.little);
+      lengths[i] = bd.getUint32(o + i * 8, Endian.little);
+      crcs[i] = bd.getUint32(o + i * 8 + 4, Endian.little);
       sum += lengths[i];
     }
-    o += count * 4;
-    if (o + sum + 4 != bytes.length) fail('length-mismatch', 'blob lengths add up to $sum bytes but ${bytes.length - 4 - o} bytes of blob data are present');
+    o += count * 8;
+    if (o + sum + 4 != bytes.length) fail('length-mismatch', 'block lengths add up to $sum bytes but ${bytes.length - 4 - o} bytes of block data are present');
+    final blocks = <BlockInfo>[];
     var at = o;
     for (var i = 0; i < count; i++) {
-      offsets[i] = at;
+      blocks.add(BlockInfo(at, lengths[i], crcs[i]));
       at += lengths[i];
     }
-    return SketchBinaryReader._(bytes, parsed, offsets, lengths);
+    return SketchBinaryReader._(bytes, parsed, blocks, OpenTimings(crcMicros, structMicros, sw.elapsedMicroseconds), verifyBlocks);
   }
 
   final Uint8List _bytes;
 
-  /// The document structure JSON (ink members hold blob references).
+  /// The document structure JSON (ink members hold block references).
   final Map<String, Object?> structure;
-  final List<int> _offsets, _lengths;
+  final List<BlockInfo> _blocks;
+  final OpenTimings openTimings;
 
-  int get blobCount => _lengths.length;
+  /// Whether [readBlob] checks each block against its table CRC.
+  final bool verifyBlocks;
 
-  /// Ink element ids in blob order, from the structure alone (no samples decoded).
+  int get blobCount => _blocks.length;
+
+  BlockInfo blockInfo(int i) => _blocks[i];
+
+  /// The stored bytes of block [i] (a view, not a copy).
+  Uint8List blockBytes(int i) => Uint8List.sublistView(_bytes, _blocks[i].offset, _blocks[i].offset + _blocks[i].length);
+
+  /// Everything split into parts, for hosts that store blocks separately.
+  ContainerParts toParts() {
+    final structureLength = ByteData.sublistView(_bytes).getUint32(8, Endian.little);
+    return ContainerParts(Uint8List.fromList(Uint8List.sublistView(_bytes, 12, 12 + structureLength)), [for (var i = 0; i < blobCount; i++) Uint8List.fromList(blockBytes(i))]);
+  }
+
+  /// Ink element ids in block order, from the structure alone (no samples decoded).
   List<String> get strokeIds {
     final out = <String>[];
     final els = structure['elements'];
@@ -392,26 +451,43 @@ class SketchBinaryReader {
     return out;
   }
 
-  /// Decodes one block.
+  /// Decodes one block, after checking its CRC-32 (when [verifyBlocks]).
   InkData readBlob(int i, {String? path}) {
-    if (i < 0 || i >= blobCount) throw SketchFormatException.single(path ?? 'blob[$i]', 'bad-reference', 'blob index $i is outside 0..${blobCount - 1}');
-    return decodeSampleBlock(_bytes, start: _offsets[i], end: _offsets[i] + _lengths[i], path: path ?? 'blob[$i]');
+    final p = path ?? 'blob[$i]';
+    if (i < 0 || i >= blobCount) throw SketchFormatException.single(p, 'bad-reference', 'blob index $i is outside 0..${blobCount - 1}');
+    final b = _blocks[i];
+    if (verifyBlocks) {
+      final actual = crc32(_bytes, b.offset, b.offset + b.length);
+      if (actual != b.crc) throw SketchFormatException.single(p, 'block-checksum', 'block $i CRC-32 mismatch: table says ${b.crc.toRadixString(16)}, data hashes to ${actual.toRadixString(16)}');
+    }
+    return decodeSampleBlock(_bytes, start: b.offset, end: b.offset + b.length, path: p);
+  }
+
+  Map<String, int>? _blobOfStroke;
+
+  /// Block index of each ink element, built once on first use from the structure alone.
+  Map<String, int> get _strokeBlocks {
+    final cached = _blobOfStroke;
+    if (cached != null) return cached;
+    final m = <String, int>{};
+    final els = structure['elements'];
+    if (els is List<Object?>) {
+      for (final e in els) {
+        if (e is Map<String, Object?> && e['type'] == 'ink' && e['id'] is String) {
+          final ink = e['ink'];
+          if (ink is Map<String, Object?> && ink['blob'] is int) m[e['id']! as String] = ink['blob']! as int;
+        }
+      }
+    }
+    return _blobOfStroke = m;
   }
 
   /// Decodes only the samples of the stroke with element id [elementId].
   InkData readStroke(String elementId) {
-    final els = structure['elements'];
-    if (els is List<Object?>) {
-      for (final e in els) {
-        if (e is Map<String, Object?> && e['id'] == elementId && e['type'] == 'ink') {
-          final ink = e['ink'];
-          if (ink is Map<String, Object?> && ink['blob'] is int) return readBlob(ink['blob']! as int, path: 'elements[$elementId].ink');
-        }
-      }
-    }
-    throw SketchFormatException.single('elements[$elementId]', 'not-found', 'no stroke with id $elementId');
+    final b = _strokeBlocks[elementId];
+    if (b == null) throw SketchFormatException.single('elements[$elementId]', 'not-found', 'no stroke with id $elementId');
+    return readBlob(b, path: 'elements[$elementId].ink');
   }
-
   /// Decodes everything and validates the scene.
   SketchDocument decodeDocument({Map<int, Migration> migrations = const {}, SceneLimits limits = const SceneLimits()}) =>
       documentFromJson(structure, migrations: migrations, limits: limits, ink: _BlobSource(this));
@@ -419,3 +495,4 @@ class SketchBinaryReader {
 
 SketchDocument decodeDocumentBinary(Uint8List bytes, {bool verifyChecksum = true, Map<int, Migration> migrations = const {}}) =>
     SketchBinaryReader.open(bytes, verifyChecksum: verifyChecksum).decodeDocument(migrations: migrations);
+

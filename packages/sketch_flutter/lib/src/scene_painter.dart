@@ -5,26 +5,34 @@ import 'package:sketch_engine/sketch_engine.dart' as se;
 
 import 'flutter_sink.dart';
 
-/// Chooses how aggressively strokes are simplified at low zoom.
+/// EXPERIMENTAL, off by default. Simplifies stroke geometry for drawing at low zoom.
 ///
-/// The spacing is quantized to powers of two (in document units) so only a handful of simplified paths are cached per
-/// stroke. [screenPixels] is the minimum distance between kept samples on screen; 0 disables simplification.
+/// [maxDeviationPx] is a **maximum screen-space geometric deviation**: the simplified centerline of a stroke stays within
+/// that many screen pixels of the full-detail centerline (corners, end points and pressure changes are kept; a stroke is
+/// never removed). It is not a minimum feature size, and nothing is dropped because it is small. The tolerance in document
+/// units is `maxDeviationPx / scale`, rounded **down** to a power of two so only a few simplified versions are cached per
+/// stroke (the deviation is therefore at most the requested one). The tolerance bounds the centerline polyline; the
+/// smoothed outline can deviate a little more on very tight curves (about 2.7 times in the measured worst case).
+///
+/// Only the editor opts in. Exports never use it (they pass no tolerance), so they stay full fidelity.
 class LodPolicy {
-  const LodPolicy({this.screenPixels = 0, this.startBelowScale = 1});
+  const LodPolicy({this.maxDeviationPx = 0, this.startBelowScale = 1});
   static const off = LodPolicy();
 
-  final double screenPixels;
+  final double maxDeviationPx;
 
   /// Simplification applies only at zoom levels below this scale.
   final double startBelowScale;
 
-  double spacingFor(double scale) {
-    if (screenPixels <= 0 || scale >= startBelowScale) return 0;
-    final raw = screenPixels / scale;
-    return math.pow(2, (math.log(raw) / math.ln2).ceil()).toDouble();
+  bool get enabled => maxDeviationPx > 0;
+
+  /// Document-unit tolerance for [scale], or 0 when off.
+  double toleranceFor(double scale) {
+    if (maxDeviationPx <= 0 || scale >= startBelowScale) return 0;
+    final raw = maxDeviationPx / scale;
+    return math.pow(2, (math.log(raw) / math.ln2).floor()).toDouble();
   }
 }
-
 /// Paints committed scene content. Everything it needs to repaint is in [scene], the view and [paths]; repaint it by
 /// notifying [repaint] when the view changes, and give it a new [scene] object when the document changes.
 class SketchScenePainter extends CustomPainter {
@@ -55,12 +63,12 @@ class SketchScenePainter extends CustomPainter {
     final v = view();
     if (background != null) canvas.drawRect(Offset.zero & size, Paint()..color = background!);
     final sink = FlutterRenderSink(canvas, v, paths: paths, images: images);
-    final stats = se.walkScene(scene, sink, options: se.RenderOptions(viewRect: v.visibleDocument(size.width, size.height), lodSpacing: lod.spacingFor(v.scale)));
+    final stats = se.walkScene(scene, sink, options: se.RenderOptions(viewRect: v.visibleDocument(size.width, size.height), lodTolerance: lod.toleranceFor(v.scale)));
     onStats?.call(stats, sw.elapsedMicroseconds);
   }
 
   @override
-  bool shouldRepaint(covariant SketchScenePainter old) => !identical(old.scene, scene) || old.lod.screenPixels != lod.screenPixels || old.background != background;
+  bool shouldRepaint(covariant SketchScenePainter old) => !identical(old.scene, scene) || old.lod.maxDeviationPx != lod.maxDeviationPx || old.background != background;
 }
 
 /// Paints the stroke being drawn, from document-space samples, through the same sink and outline code as committed

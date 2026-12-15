@@ -1,0 +1,8 @@
+ratio 0.25 coverage  25 %  mean abs diff   6.65  pixels off by >32:   5.93 %  serves=false
+ratio 0.5  coverage 100 %  mean abs diff   0.77  pixels off by >32:   0.16 %  serves=true
+ratio 0.75 coverage 100 %  mean abs diff   1.57  pixels off by >32:   0.63 %  serves=true
+ratio 0.9  coverage 100 %  mean abs diff   2.04  pixels off by >32:   1.48 %  serves=true
+ratio 1.1  coverage 100 %  mean abs diff   2.79  pixels off by >32:   2.79 %  serves=true
+ratio 1.5  coverage 100 %  mean abs diff   3.84  pixels off by >32:   4.15 %  serves=true
+ratio 2.0  coverage 100 %  mean abs diff   4.28  pixels off by >32:   4.97 %  serves=true
+ratio 3.0  coverage 100 %  mean abs diff   5.76  pixels off by >32:   7.12 %  serves=false
