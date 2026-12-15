@@ -1,0 +1,43 @@
+smoothing_bench 2026-12-15T10:19:12.921526  windows  cpus=12
+
+1. Outline cost, 3000 generated strokes (mean 100 samples), width 4, microseconds per stroke
+   none                  15.5 us/stroke     197 path verbs/stroke
+   uniform               15.2 us/stroke     197 path verbs/stroke
+   cornerPreserving      22.5 us/stroke     197 path verbs/stroke
+
+2. Corners reported on smooth generated strokes (there are none by construction), window = 1.5 x width
+   threshold  40 deg:     0 corners in 3000 strokes, 0.00 % of strokes affected
+   threshold  55 deg:     0 corners in 3000 strokes, 0.00 % of strokes affected
+   threshold  70 deg:     0 corners in 3000 strokes, 0.00 % of strokes affected
+   threshold  90 deg:     0 corners in 3000 strokes, 0.00 % of strokes affected
+
+3. Corner detection on synthetic polylines with known corners (1-4 corners, turns 60-120 degrees, segments 40-120 units)
+   Recall = true corners found within 6 units of the vertex. A reported corner farther than 12 units from every vertex is a false positive.
+   turn thr  noise  step    recall  false pos / stroke
+   40        0.0    1.0     100.0%               0.000
+   40        0.0    2.5     100.0%               0.000
+   40        0.0    5.0     100.0%               0.000
+   40        0.25   1.0     100.0%               0.000
+   40        0.25   2.5     100.0%               0.000
+   40        0.25   5.0     100.0%               0.000
+   40        0.6    1.0     100.0%               0.000
+   40        0.6    2.5     100.0%               0.000
+   40        0.6    5.0     100.0%               0.000
+   55        0.0    1.0     100.0%               0.000
+   55        0.0    2.5     100.0%               0.000
+   55        0.0    5.0     100.0%               0.000
+   55        0.25   1.0      99.7%               0.000
+   55        0.25   2.5     100.0%               0.000
+   55        0.25   5.0     100.0%               0.000
+   55        0.6    1.0      98.9%               0.000
+   55        0.6    2.5      98.0%               0.000
+   55        0.6    5.0      99.5%               0.000
+   70        0.0    1.0      83.4%               0.000
+   70        0.0    2.5      80.3%               0.000
+   70        0.0    5.0      81.6%               0.000
+   70        0.25   1.0      81.8%               0.000
+   70        0.25   2.5      84.4%               0.000
+   70        0.25   5.0      83.1%               0.000
+   70        0.6    1.0      84.7%               0.000
+   70        0.6    2.5      81.9%               0.000
+   70        0.6    5.0      82.6%               0.000

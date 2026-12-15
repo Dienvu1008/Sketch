@@ -1,0 +1,11 @@
+run 2026-12-15T10:59:49
+engine purity                      OK    engine purity OK (15 files)
+sketch_engine analyze              OK    No issues found!
+sketch_engine test                 OK    00:00 +116: All tests passed!
+sketch_flutter analyze             OK    No issues found! (ran in 2.8s)
+sketch_flutter test                OK    00:00 +36: All tests passed!
+example analyze                    OK    No issues found! (ran in 2.7s)
+example test                       OK    00:02 +4: All tests passed!
+spike s1 test (historical)         OK    00:03 +49: All tests passed!
+all steps passed
+

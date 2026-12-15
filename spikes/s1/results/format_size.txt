@@ -1,0 +1,3 @@
+ strokes   samples   json MB  json+gzip MB  gzip ms  packed MB  packed+gzip MB  gunzip+parse ms
+    1000     99819      7.46          2.79      153       2.48            1.89               63
+   10000    998457     76.12         27.81     1697      24.82           18.83              843

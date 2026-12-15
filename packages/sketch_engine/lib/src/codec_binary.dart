@@ -1,0 +1,421 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'codec_json.dart';
+import 'document.dart';
+import 'model.dart';
+import 'samples.dart';
+import 'validate.dart';
+
+// =================================================================================================================
+// Sample block ("SSB", version 1): one stroke's raw samples, lossless.
+//
+//   u8   block version (1)
+//   u8   flags: bits 0-1 pressure mode, 2-3 tilt mode, 4-5 azimuth mode (0 absent, 1 all present, 2 sparse); 6-7 = 0
+//   varint count n
+//   n x float64 LE   x          (IEEE-754 binary64, bit-exact)
+//   n x float64 LE   y
+//   zigzag varint    t[0]; then n-1 zigzag varints t[i] - t[i-1]      (int64, exact)
+//   for pressure, tilt, azimuth, each by its mode:
+//        1: n x float64 LE
+//        2: ceil(n/8) bytes presence bitmap (bit i of byte i/8, LSB first), then one float64 per set bit
+//
+// Columns, not interleaved records, so a general-purpose compressor sees similar bytes together.
+// =================================================================================================================
+
+const int sampleBlockVersion = 1;
+
+void _putVarint(BytesBuilder b, int u) {
+  while ((u & ~0x7F) != 0) {
+    b.addByte((u & 0x7F) | 0x80);
+    u >>>= 7;
+  }
+  b.addByte(u);
+}
+
+int _zig(int v) => (v << 1) ^ (v >> 63);
+int _unzig(int u) => (u >>> 1) ^ -(u & 1);
+
+class _Cursor {
+  _Cursor(this.bytes, this.pos, this.end, this.path);
+  final Uint8List bytes;
+  int pos;
+  final int end;
+  final String path;
+
+  Never fail(String code, String msg) => throw SketchFormatException.single(path, code, msg);
+
+  void need(int n, String what) {
+    if (n < 0 || end - pos < n) fail('truncated', 'need $n more bytes for $what but only ${end - pos} remain');
+  }
+
+  int u8(String what) {
+    need(1, what);
+    return bytes[pos++];
+  }
+
+  int varint(String what) {
+    var shift = 0, result = 0;
+    for (var i = 0; i < 10; i++) {
+      final b = u8(what);
+      result |= (b & 0x7F) << shift;
+      if (b & 0x80 == 0) return result;
+      shift += 7;
+    }
+    fail('bad-varint', 'varint for $what is longer than 10 bytes');
+  }
+}
+
+/// Encodes one stroke's samples. The result is deterministic.
+Uint8List encodeSampleBlock(InkData d) {
+  final n = d.length;
+  int mode(Float64List? c) {
+    if (c == null) return 0;
+    var present = 0;
+    for (var i = 0; i < n; i++) {
+      if (!c[i].isNaN) present++;
+    }
+    return present == 0 ? 0 : (present == n ? 1 : 2);
+  }
+
+  final modes = [mode(d.pressure), mode(d.tilt), mode(d.azimuth)];
+  final head = BytesBuilder();
+  head.addByte(sampleBlockVersion);
+  head.addByte(modes[0] | (modes[1] << 2) | (modes[2] << 4));
+  _putVarint(head, n);
+  final tsb = BytesBuilder();
+  if (n > 0) {
+    _putVarint(tsb, _zig(d.t[0]));
+    for (var i = 1; i < n; i++) {
+      _putVarint(tsb, _zig(d.t[i] - d.t[i - 1]));
+    }
+  }
+  final ts = tsb.takeBytes();
+
+  var total = head.length + n * 16 + ts.length;
+  final cols = [d.pressure, d.tilt, d.azimuth];
+  final present = [0, 0, 0];
+  for (var k = 0; k < 3; k++) {
+    if (modes[k] == 1) total += n * 8;
+    if (modes[k] == 2) {
+      var c = 0;
+      for (var i = 0; i < n; i++) {
+        if (!cols[k]![i].isNaN) c++;
+      }
+      present[k] = c;
+      total += (n + 7) ~/ 8 + c * 8;
+    }
+  }
+  final out = Uint8List(total);
+  final bd = ByteData.sublistView(out);
+  var o = 0;
+  final hb = head.takeBytes();
+  out.setRange(0, hb.length, hb);
+  o = hb.length;
+  for (var i = 0; i < n; i++) {
+    bd.setFloat64(o, d.x[i], Endian.little);
+    o += 8;
+  }
+  for (var i = 0; i < n; i++) {
+    bd.setFloat64(o, d.y[i], Endian.little);
+    o += 8;
+  }
+  out.setRange(o, o + ts.length, ts);
+  o += ts.length;
+  for (var k = 0; k < 3; k++) {
+    final c = cols[k];
+    if (modes[k] == 1) {
+      for (var i = 0; i < n; i++) {
+        bd.setFloat64(o, c![i], Endian.little);
+        o += 8;
+      }
+    } else if (modes[k] == 2) {
+      final bm = (n + 7) ~/ 8;
+      for (var i = 0; i < n; i++) {
+        if (!c![i].isNaN) out[o + (i >> 3)] |= 1 << (i & 7);
+      }
+      o += bm;
+      for (var i = 0; i < n; i++) {
+        if (!c![i].isNaN) {
+          bd.setFloat64(o, c[i], Endian.little);
+          o += 8;
+        }
+      }
+    }
+  }
+  assert(o == total);
+  return out;
+}
+
+/// Decodes a sample block from `bytes[start, end)`. Throws [SketchFormatException] with a position-specific message
+/// on truncation, unknown flags or a newer block version, never returns partial data.
+InkData decodeSampleBlock(Uint8List bytes, {int start = 0, int? end, String path = 'block', int maxSamples = 2000000}) {
+  final c = _Cursor(bytes, start, end ?? bytes.length, path);
+  final v = c.u8('block version');
+  if (v > sampleBlockVersion) throw UnsupportedFormatVersion(v, sampleBlockVersion);
+  if (v == 0) c.fail('bad-version', 'block version 0 does not exist');
+  final flags = c.u8('flags');
+  if (flags & 0xC0 != 0) c.fail('unknown-flags', 'flag bits 6-7 are reserved and must be zero (flags=0x${flags.toRadixString(16)})');
+  final modes = [flags & 3, (flags >> 2) & 3, (flags >> 4) & 3];
+  if (modes.any((m) => m == 3)) c.fail('unknown-flags', 'column mode 3 is not defined');
+  final n = c.varint('sample count');
+  if (n > maxSamples) c.fail('too-many-samples', '$n samples exceed the limit $maxSamples');
+  c.need(n * 16, 'x and y columns of $n samples');
+  final bd = ByteData.sublistView(bytes);
+  final x = Float64List(n), y = Float64List(n);
+  for (var i = 0; i < n; i++) {
+    x[i] = bd.getFloat64(c.pos + i * 8, Endian.little);
+  }
+  c.pos += n * 8;
+  for (var i = 0; i < n; i++) {
+    y[i] = bd.getFloat64(c.pos + i * 8, Endian.little);
+  }
+  c.pos += n * 8;
+  for (var i = 0; i < n; i++) {
+    if (!x[i].isFinite || !y[i].isFinite) c.fail('bad-number', 'sample $i has a non-finite coordinate');
+  }
+  final t = Int64List(n);
+  if (n > 0) {
+    var prev = _unzig(c.varint('timestamp 0'));
+    t[0] = prev;
+    for (var i = 1; i < n; i++) {
+      prev += _unzig(c.varint('timestamp delta $i'));
+      t[i] = prev;
+    }
+  }
+  final cols = <Float64List?>[null, null, null];
+  const names = ['pressure', 'tilt', 'azimuth'];
+  for (var k = 0; k < 3; k++) {
+    if (modes[k] == 0) continue;
+    final col = Float64List(n)..fillRange(0, n, double.nan);
+    if (modes[k] == 1) {
+      c.need(n * 8, '${names[k]} column');
+      for (var i = 0; i < n; i++) {
+        col[i] = bd.getFloat64(c.pos + i * 8, Endian.little);
+      }
+      c.pos += n * 8;
+    } else {
+      final bm = (n + 7) ~/ 8;
+      c.need(bm, '${names[k]} presence bitmap');
+      final bitmapStart = c.pos;
+      var count = 0;
+      for (var i = 0; i < n; i++) {
+        if (bytes[bitmapStart + (i >> 3)] & (1 << (i & 7)) != 0) count++;
+      }
+      c.pos += bm;
+      c.need(count * 8, '${names[k]} values');
+      var j = 0;
+      for (var i = 0; i < n; i++) {
+        if (bytes[bitmapStart + (i >> 3)] & (1 << (i & 7)) != 0) {
+          col[i] = bd.getFloat64(c.pos + j * 8, Endian.little);
+          j++;
+        }
+      }
+      c.pos += count * 8;
+    }
+    for (var i = 0; i < n; i++) {
+      if (col[i].isInfinite) c.fail('bad-number', '${names[k]} of sample $i is infinite');
+    }
+    cols[k] = col;
+  }
+  if (c.pos != c.end) c.fail('trailing-bytes', '${c.end - c.pos} unexpected bytes after the last column');
+  return InkData.fromColumns(x: x, y: y, t: t, pressure: cols[0], tilt: cols[1], azimuth: cols[2]);
+}
+
+// =================================================================================================================
+// Container ("SKCH", version 1)
+//
+//   'S','K','C','H'
+//   u16 container version (1), u16 flags (0, reserved)
+//   u32 structure length, structure bytes: canonical document JSON (UTF-8) whose ink members are {"blob": i, "count": n}
+//   u32 blob count, blob count x u32 blob length
+//   blobs, concatenated, in the order of the structure's ink elements
+//   u32 CRC-32 (IEEE) of every byte before it
+//
+// All integers little endian. Any blob can be located from the length table without decoding the others.
+// =================================================================================================================
+
+const int containerVersion = 1;
+final List<int> _magic = [0x53, 0x4B, 0x43, 0x48];
+
+final Uint32List _crcTable = () {
+  final t = Uint32List(256);
+  for (var n = 0; n < 256; n++) {
+    var c = n;
+    for (var k = 0; k < 8; k++) {
+      c = (c & 1) != 0 ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    }
+    t[n] = c;
+  }
+  return t;
+}();
+
+int crc32(Uint8List data, [int start = 0, int? end]) {
+  var c = 0xFFFFFFFF;
+  final e = end ?? data.length;
+  for (var i = start; i < e; i++) {
+    c = _crcTable[(c ^ data[i]) & 0xFF] ^ (c >>> 8);
+  }
+  return c ^ 0xFFFFFFFF;
+}
+
+class _BlobSink implements InkSink {
+  final List<Uint8List> blobs = [];
+  @override
+  Object? encode(InkStrokeElement e) {
+    blobs.add(encodeSampleBlock(e.ink));
+    return {'blob': blobs.length - 1, 'count': e.ink.length};
+  }
+}
+
+/// Encodes a document into the binary container. Deterministic: equal documents give equal bytes.
+Uint8List encodeDocumentBinary(SketchDocument d) {
+  final sink = _BlobSink();
+  final structure = utf8.encode(jsonEncode(documentToJson(d, ink: sink)));
+  var total = 4 + 2 + 2 + 4 + structure.length + 4 + sink.blobs.length * 4 + 4;
+  for (final b in sink.blobs) {
+    total += b.length;
+  }
+  final out = Uint8List(total);
+  final bd = ByteData.sublistView(out);
+  var o = 0;
+  out.setRange(0, 4, _magic);
+  o = 4;
+  bd.setUint16(o, containerVersion, Endian.little);
+  bd.setUint16(o + 2, 0, Endian.little);
+  o += 4;
+  bd.setUint32(o, structure.length, Endian.little);
+  o += 4;
+  out.setRange(o, o + structure.length, structure);
+  o += structure.length;
+  bd.setUint32(o, sink.blobs.length, Endian.little);
+  o += 4;
+  for (final b in sink.blobs) {
+    bd.setUint32(o, b.length, Endian.little);
+    o += 4;
+  }
+  for (final b in sink.blobs) {
+    out.setRange(o, o + b.length, b);
+    o += b.length;
+  }
+  bd.setUint32(o, crc32(out, 0, o), Endian.little);
+  return out;
+}
+
+class _BlobSource implements InkSource {
+  _BlobSource(this.reader);
+  final SketchBinaryReader reader;
+  @override
+  InkData decode(Map<String, Object?> ink, String path) {
+    final i = ink['blob'];
+    if (i is! int) throw SketchFormatException.single('$path.blob', 'wrong-type', 'expected a blob index');
+    final d = reader.readBlob(i, path: path);
+    if (ink['count'] != null && ink['count'] != d.length) {
+      throw SketchFormatException.single('$path.count', 'count-mismatch', 'structure says ${ink['count']} samples, block holds ${d.length}');
+    }
+    return d;
+  }
+}
+
+/// Opens a binary container and reads it lazily: the structure is parsed once, each stroke's samples are decoded only
+/// when asked for.
+class SketchBinaryReader {
+  SketchBinaryReader._(this._bytes, this.structure, this._offsets, this._lengths);
+
+  /// Validates the header, lengths and (unless disabled) the CRC-32, and parses the structure JSON.
+  factory SketchBinaryReader.open(Uint8List bytes, {bool verifyChecksum = true}) {
+    Never fail(String code, String msg) => throw SketchFormatException.single('container', code, msg);
+    if (bytes.length < 4 + 4 + 4 + 4 + 4) fail('truncated', 'only ${bytes.length} bytes, too short for a container');
+    for (var i = 0; i < 4; i++) {
+      if (bytes[i] != _magic[i]) fail('bad-magic', 'not a sketch container (wrong first four bytes)');
+    }
+    final bd = ByteData.sublistView(bytes);
+    final ver = bd.getUint16(4, Endian.little);
+    if (ver > containerVersion) throw UnsupportedFormatVersion(ver, containerVersion);
+    if (ver == 0) fail('bad-version', 'container version 0 does not exist');
+    final flags = bd.getUint16(6, Endian.little);
+    if (flags != 0) fail('unknown-flags', 'reserved container flags are set (0x${flags.toRadixString(16)})');
+    if (verifyChecksum) {
+      final stored = bd.getUint32(bytes.length - 4, Endian.little);
+      final actual = crc32(bytes, 0, bytes.length - 4);
+      if (stored != actual) fail('checksum', 'CRC-32 mismatch: stored ${stored.toRadixString(16)}, computed ${actual.toRadixString(16)}; the data is damaged');
+    }
+    var o = 8;
+    final sl = bd.getUint32(o, Endian.little);
+    o += 4;
+    if (o + sl + 4 + 4 > bytes.length) fail('truncated', 'structure length $sl runs past the end of the data');
+    final Object? parsed;
+    try {
+      parsed = jsonDecode(utf8.decode(Uint8List.sublistView(bytes, o, o + sl)));
+    } on FormatException catch (e) {
+      fail('bad-structure', 'structure is not valid UTF-8 JSON: ${e.message}');
+    }
+    if (parsed is! Map<String, Object?>) fail('bad-structure', 'structure must be a JSON object');
+    o += sl;
+    final count = bd.getUint32(o, Endian.little);
+    o += 4;
+    if (o + count * 4 + 4 > bytes.length) fail('truncated', 'blob table of $count entries runs past the end of the data');
+    final lengths = List<int>.filled(count, 0);
+    final offsets = List<int>.filled(count, 0);
+    var sum = 0;
+    for (var i = 0; i < count; i++) {
+      lengths[i] = bd.getUint32(o + i * 4, Endian.little);
+      sum += lengths[i];
+    }
+    o += count * 4;
+    if (o + sum + 4 != bytes.length) fail('length-mismatch', 'blob lengths add up to $sum bytes but ${bytes.length - 4 - o} bytes of blob data are present');
+    var at = o;
+    for (var i = 0; i < count; i++) {
+      offsets[i] = at;
+      at += lengths[i];
+    }
+    return SketchBinaryReader._(bytes, parsed, offsets, lengths);
+  }
+
+  final Uint8List _bytes;
+
+  /// The document structure JSON (ink members hold blob references).
+  final Map<String, Object?> structure;
+  final List<int> _offsets, _lengths;
+
+  int get blobCount => _lengths.length;
+
+  /// Ink element ids in blob order, from the structure alone (no samples decoded).
+  List<String> get strokeIds {
+    final out = <String>[];
+    final els = structure['elements'];
+    if (els is List<Object?>) {
+      for (final e in els) {
+        if (e is Map<String, Object?> && e['type'] == 'ink' && e['id'] is String) out.add(e['id']! as String);
+      }
+    }
+    return out;
+  }
+
+  /// Decodes one block.
+  InkData readBlob(int i, {String? path}) {
+    if (i < 0 || i >= blobCount) throw SketchFormatException.single(path ?? 'blob[$i]', 'bad-reference', 'blob index $i is outside 0..${blobCount - 1}');
+    return decodeSampleBlock(_bytes, start: _offsets[i], end: _offsets[i] + _lengths[i], path: path ?? 'blob[$i]');
+  }
+
+  /// Decodes only the samples of the stroke with element id [elementId].
+  InkData readStroke(String elementId) {
+    final els = structure['elements'];
+    if (els is List<Object?>) {
+      for (final e in els) {
+        if (e is Map<String, Object?> && e['id'] == elementId && e['type'] == 'ink') {
+          final ink = e['ink'];
+          if (ink is Map<String, Object?> && ink['blob'] is int) return readBlob(ink['blob']! as int, path: 'elements[$elementId].ink');
+        }
+      }
+    }
+    throw SketchFormatException.single('elements[$elementId]', 'not-found', 'no stroke with id $elementId');
+  }
+
+  /// Decodes everything and validates the scene.
+  SketchDocument decodeDocument({Map<int, Migration> migrations = const {}, SceneLimits limits = const SceneLimits()}) =>
+      documentFromJson(structure, migrations: migrations, limits: limits, ink: _BlobSource(this));
+}
+
+SketchDocument decodeDocumentBinary(Uint8List bytes, {bool verifyChecksum = true, Map<int, Migration> migrations = const {}}) =>
+    SketchBinaryReader.open(bytes, verifyChecksum: verifyChecksum).decodeDocument(migrations: migrations);

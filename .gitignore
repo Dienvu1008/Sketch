@@ -1,0 +1,11 @@
+build/
+.dart_tool/
+.idea/
+*.iml
+.flutter-plugins*
+
+bench_stdout.txt
+bench_stderr.txt
+*.exe
+.flutter-plugins-dependencies
+

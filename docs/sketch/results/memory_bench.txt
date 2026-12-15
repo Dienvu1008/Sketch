@@ -1,0 +1,5 @@
+baseline      load     0 ms   RSS before load   13 MB (input already read), after   13 MB, delta    0 MB, process peak   13 MB   Null
+columnar      load   243 ms   RSS before load   43 MB (input already read), after  141 MB, delta   97 MB, process peak  141 MB   SketchDocument
+objects       load   287 ms   RSS before load   43 MB (input already read), after  194 MB, delta  151 MB, process peak  194 MB   List<List<StrokeSample>>
+json-document load   669 ms   RSS before load  173 MB (input already read), after  361 MB, delta  188 MB, process peak  362 MB   SketchDocument
+json-tree     load   591 ms   RSS before load  173 MB (input already read), after  321 MB, delta  148 MB, process peak  324 MB   _Map<String, dynamic>

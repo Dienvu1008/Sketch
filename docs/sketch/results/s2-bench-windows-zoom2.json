@@ -1,0 +1,1424 @@
+{
+  "environment": {
+    "when": "2026-12-15T10:36:37.276272",
+    "os": "windows",
+    "osVersion": "\"Windows 10 Pro\" 10.0 (Build 26300)",
+    "cpus": 12,
+    "buildMode": "profile",
+    "dart": "3.13.2",
+    "devicePixelRatio": 1.0,
+    "logicalSize": [
+      1264.0,
+      625.0
+    ],
+    "displayRefreshHz": 75.0,
+    "rendererBackend": "not recorded"
+  },
+  "scenes": [
+    {
+      "strokes": 10000,
+      "palette": 0,
+      "elements": 10500,
+      "generateMs": 79,
+      "sideDocUnits": 3333,
+      "rssMB": 142
+    },
+    {
+      "strokes": 10000,
+      "palette": 8,
+      "elements": 10500,
+      "generateMs": 78,
+      "sideDocUnits": 3333,
+      "rssMB": 179
+    }
+  ],
+  "results": [
+    {
+      "scenario": "static base scale=1.0 random-colors",
+      "frames": 93,
+      "fps": 61.7,
+      "totalMs": {
+        "n": 92,
+        "avg": 26.72,
+        "p50": 26.68,
+        "p90": 31.4,
+        "p99": 32.9,
+        "max": 34.36
+      },
+      "buildMs": {
+        "n": 92,
+        "avg": 6.23,
+        "p50": 6.27,
+        "p90": 6.75,
+        "p99": 7.08,
+        "max": 7.11
+      },
+      "rasterMs": {
+        "n": 92,
+        "avg": 15.49,
+        "p50": 15.76,
+        "p90": 16.28,
+        "p99": 17.67,
+        "max": 20.59
+      },
+      "recordMs": {
+        "n": 91,
+        "avg": 6.04,
+        "p50": 6.07,
+        "p90": 6.57,
+        "p99": 6.88,
+        "max": 6.89
+      },
+      "over13_5ms": 92,
+      "over16_7ms": 92,
+      "over33ms": 1,
+      "drawn": 893,
+      "culled": 9607,
+      "tiny": 0,
+      "pathsDrawn": 893,
+      "verbsDrawn": 169113,
+      "variant": "base",
+      "scale": 1.0,
+      "coldFrameWallMs": 67.67,
+      "bboxCoverage": 7.74,
+      "scene": "random colors"
+    },
+    {
+      "scenario": "static base scale=1.0 palette-8",
+      "frames": 93,
+      "fps": 61.8,
+      "totalMs": {
+        "n": 92,
+        "avg": 26.16,
+        "p50": 26.35,
+        "p90": 30.54,
+        "p99": 31.68,
+        "max": 32.15
+      },
+      "buildMs": {
+        "n": 92,
+        "avg": 6.48,
+        "p50": 6.47,
+        "p90": 7.11,
+        "p99": 8.77,
+        "max": 8.92
+      },
+      "rasterMs": {
+        "n": 92,
+        "avg": 15.21,
+        "p50": 15.32,
+        "p90": 15.99,
+        "p99": 17.15,
+        "max": 18.25
+      },
+      "recordMs": {
+        "n": 91,
+        "avg": 6.28,
+        "p50": 6.27,
+        "p90": 6.91,
+        "p99": 8.42,
+        "max": 8.62
+      },
+      "over13_5ms": 92,
+      "over16_7ms": 92,
+      "over33ms": 0,
+      "drawn": 893,
+      "culled": 9607,
+      "tiny": 0,
+      "pathsDrawn": 893,
+      "verbsDrawn": 169113,
+      "variant": "base",
+      "scale": 1.0,
+      "coldFrameWallMs": 88.73,
+      "bboxCoverage": 7.74,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static lod1.5 scale=1.0 random-colors",
+      "frames": 93,
+      "fps": 61.7,
+      "totalMs": {
+        "n": 92,
+        "avg": 26.52,
+        "p50": 26.86,
+        "p90": 31.62,
+        "p99": 33.25,
+        "max": 33.4
+      },
+      "buildMs": {
+        "n": 92,
+        "avg": 6.62,
+        "p50": 6.62,
+        "p90": 7.44,
+        "p99": 7.66,
+        "max": 7.86
+      },
+      "rasterMs": {
+        "n": 92,
+        "avg": 15.26,
+        "p50": 15.85,
+        "p90": 16.33,
+        "p99": 16.7,
+        "max": 17.25
+      },
+      "recordMs": {
+        "n": 91,
+        "avg": 6.41,
+        "p50": 6.41,
+        "p90": 7.23,
+        "p99": 7.49,
+        "max": 7.67
+      },
+      "over13_5ms": 92,
+      "over16_7ms": 92,
+      "over33ms": 0,
+      "drawn": 893,
+      "culled": 9607,
+      "tiny": 0,
+      "pathsDrawn": 893,
+      "verbsDrawn": 169113,
+      "variant": "lod1.5",
+      "scale": 1.0,
+      "coldFrameWallMs": 78.13,
+      "bboxCoverage": 7.74,
+      "scene": "random colors"
+    },
+    {
+      "scenario": "static lod1.5 scale=1.0 palette-8",
+      "frames": 90,
+      "fps": 59.5,
+      "totalMs": {
+        "n": 89,
+        "avg": 27.77,
+        "p50": 27.57,
+        "p90": 31.85,
+        "p99": 34.2,
+        "max": 34.65
+      },
+      "buildMs": {
+        "n": 89,
+        "avg": 6.83,
+        "p50": 6.72,
+        "p90": 7.83,
+        "p99": 8.61,
+        "max": 8.89
+      },
+      "rasterMs": {
+        "n": 89,
+        "avg": 16.06,
+        "p50": 15.97,
+        "p90": 16.86,
+        "p99": 18.61,
+        "max": 19.06
+      },
+      "recordMs": {
+        "n": 88,
+        "avg": 6.62,
+        "p50": 6.52,
+        "p90": 7.61,
+        "p99": 8.32,
+        "max": 8.68
+      },
+      "over13_5ms": 89,
+      "over16_7ms": 89,
+      "over33ms": 2,
+      "drawn": 893,
+      "culled": 9607,
+      "tiny": 0,
+      "pathsDrawn": 893,
+      "verbsDrawn": 169113,
+      "variant": "lod1.5",
+      "scale": 1.0,
+      "coldFrameWallMs": 66.64,
+      "bboxCoverage": 7.74,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static base scale=0.25 random-colors",
+      "frames": 40,
+      "fps": 7.9,
+      "totalMs": {
+        "n": 39,
+        "avg": 253.99,
+        "p50": 256.23,
+        "p90": 278.76,
+        "p99": 288.29,
+        "max": 288.29
+      },
+      "buildMs": {
+        "n": 39,
+        "avg": 20.54,
+        "p50": 21.16,
+        "p90": 23.49,
+        "p99": 25.21,
+        "max": 25.21
+      },
+      "rasterMs": {
+        "n": 39,
+        "avg": 129.41,
+        "p50": 131.63,
+        "p90": 142.68,
+        "p99": 145.4,
+        "max": 145.4
+      },
+      "recordMs": {
+        "n": 38,
+        "avg": 20.1,
+        "p50": 20.84,
+        "p90": 22.76,
+        "p99": 24.41,
+        "max": 24.41
+      },
+      "over13_5ms": 39,
+      "over16_7ms": 39,
+      "over33ms": 39,
+      "drawn": 8098,
+      "culled": 2402,
+      "tiny": 0,
+      "pathsDrawn": 8098,
+      "verbsDrawn": 1536912,
+      "variant": "base",
+      "scale": 0.25,
+      "coldFrameWallMs": 528.4,
+      "bboxCoverage": 5.1,
+      "scene": "random colors"
+    },
+    {
+      "scenario": "static base scale=0.25 palette-8",
+      "frames": 40,
+      "fps": 7.3,
+      "totalMs": {
+        "n": 39,
+        "avg": 272.52,
+        "p50": 272.44,
+        "p90": 277.94,
+        "p99": 291.58,
+        "max": 291.58
+      },
+      "buildMs": {
+        "n": 39,
+        "avg": 22.28,
+        "p50": 22.19,
+        "p90": 23.57,
+        "p99": 24.39,
+        "max": 24.39
+      },
+      "rasterMs": {
+        "n": 39,
+        "avg": 138.91,
+        "p50": 138.76,
+        "p90": 141.43,
+        "p99": 154.41,
+        "max": 154.41
+      },
+      "recordMs": {
+        "n": 38,
+        "avg": 21.91,
+        "p50": 21.82,
+        "p90": 23.23,
+        "p99": 24.02,
+        "max": 24.02
+      },
+      "over13_5ms": 39,
+      "over16_7ms": 39,
+      "over33ms": 39,
+      "drawn": 8098,
+      "culled": 2402,
+      "tiny": 0,
+      "pathsDrawn": 8098,
+      "verbsDrawn": 1536912,
+      "variant": "base",
+      "scale": 0.25,
+      "coldFrameWallMs": 521.28,
+      "bboxCoverage": 5.1,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static lod1.5 scale=0.25 random-colors",
+      "frames": 40,
+      "fps": 10.0,
+      "totalMs": {
+        "n": 39,
+        "avg": 196.92,
+        "p50": 206.22,
+        "p90": 215.02,
+        "p99": 216.83,
+        "max": 216.83
+      },
+      "buildMs": {
+        "n": 39,
+        "avg": 21.62,
+        "p50": 22.05,
+        "p90": 24.21,
+        "p99": 25.21,
+        "max": 25.21
+      },
+      "rasterMs": {
+        "n": 39,
+        "avg": 100.69,
+        "p50": 106.51,
+        "p90": 108.55,
+        "p99": 109.45,
+        "max": 109.45
+      },
+      "recordMs": {
+        "n": 38,
+        "avg": 21.21,
+        "p50": 21.71,
+        "p90": 23.83,
+        "p99": 24.65,
+        "max": 24.65
+      },
+      "over13_5ms": 39,
+      "over16_7ms": 39,
+      "over33ms": 39,
+      "drawn": 8098,
+      "culled": 2402,
+      "tiny": 0,
+      "pathsDrawn": 8098,
+      "verbsDrawn": 384880,
+      "variant": "lod1.5",
+      "scale": 0.25,
+      "coldFrameWallMs": 238.0,
+      "bboxCoverage": 5.1,
+      "scene": "random colors"
+    },
+    {
+      "scenario": "static lod1.5 scale=0.25 palette-8",
+      "frames": 40,
+      "fps": 10.4,
+      "totalMs": {
+        "n": 39,
+        "avg": 192.19,
+        "p50": 200.02,
+        "p90": 209.3,
+        "p99": 216.52,
+        "max": 216.52
+      },
+      "buildMs": {
+        "n": 39,
+        "avg": 20.79,
+        "p50": 21.65,
+        "p90": 23.33,
+        "p99": 24.96,
+        "max": 24.96
+      },
+      "rasterMs": {
+        "n": 39,
+        "avg": 98.73,
+        "p50": 103.0,
+        "p90": 106.29,
+        "p99": 114.36,
+        "max": 114.36
+      },
+      "recordMs": {
+        "n": 38,
+        "avg": 20.44,
+        "p50": 21.37,
+        "p90": 23.01,
+        "p99": 24.57,
+        "max": 24.57
+      },
+      "over13_5ms": 39,
+      "over16_7ms": 39,
+      "over33ms": 39,
+      "drawn": 8098,
+      "culled": 2402,
+      "tiny": 0,
+      "pathsDrawn": 8098,
+      "verbsDrawn": 384880,
+      "variant": "lod1.5",
+      "scale": 0.25,
+      "coldFrameWallMs": 184.39,
+      "bboxCoverage": 5.1,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static base scale=0.1 random-colors",
+      "frames": 40,
+      "fps": 6.0,
+      "totalMs": {
+        "n": 42,
+        "avg": 329.5,
+        "p50": 338.65,
+        "p90": 367.42,
+        "p99": 372.93,
+        "max": 372.93
+      },
+      "buildMs": {
+        "n": 42,
+        "avg": 27.45,
+        "p50": 28.91,
+        "p90": 31.82,
+        "p99": 32.84,
+        "max": 32.84
+      },
+      "rasterMs": {
+        "n": 42,
+        "avg": 169.16,
+        "p50": 174.62,
+        "p90": 187.08,
+        "p99": 191.26,
+        "max": 191.26
+      },
+      "recordMs": {
+        "n": 38,
+        "avg": 27.47,
+        "p50": 28.35,
+        "p90": 31.28,
+        "p99": 32.3,
+        "max": 32.3
+      },
+      "over13_5ms": 42,
+      "over16_7ms": 42,
+      "over33ms": 42,
+      "drawn": 10500,
+      "culled": 0,
+      "tiny": 0,
+      "pathsDrawn": 10500,
+      "verbsDrawn": 1992361,
+      "variant": "base",
+      "scale": 0.1,
+      "coldFrameWallMs": 556.37,
+      "bboxCoverage": 1.1,
+      "scene": "random colors"
+    },
+    {
+      "scenario": "static base scale=0.1 palette-8",
+      "frames": 40,
+      "fps": 5.5,
+      "totalMs": {
+        "n": 39,
+        "avg": 354.11,
+        "p50": 355.87,
+        "p90": 367.45,
+        "p99": 538.44,
+        "max": 538.44
+      },
+      "buildMs": {
+        "n": 39,
+        "avg": 45.79,
+        "p50": 28.35,
+        "p90": 30.86,
+        "p99": 347.11,
+        "max": 347.11
+      },
+      "rasterMs": {
+        "n": 39,
+        "avg": 176.59,
+        "p50": 180.61,
+        "p90": 186.04,
+        "p99": 191.25,
+        "max": 191.25
+      },
+      "recordMs": {
+        "n": 38,
+        "avg": 45.77,
+        "p50": 27.92,
+        "p90": 30.3,
+        "p99": 346.4,
+        "max": 346.4
+      },
+      "over13_5ms": 39,
+      "over16_7ms": 39,
+      "over33ms": 39,
+      "drawn": 10500,
+      "culled": 0,
+      "tiny": 0,
+      "pathsDrawn": 10500,
+      "verbsDrawn": 1992361,
+      "variant": "base",
+      "scale": 0.1,
+      "coldFrameWallMs": 600.27,
+      "bboxCoverage": 1.1,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static lod1.5 scale=0.1 random-colors",
+      "frames": 40,
+      "fps": 8.5,
+      "totalMs": {
+        "n": 39,
+        "avg": 235.47,
+        "p50": 233.41,
+        "p90": 251.92,
+        "p99": 280.52,
+        "max": 280.52
+      },
+      "buildMs": {
+        "n": 39,
+        "avg": 38.81,
+        "p50": 27.38,
+        "p90": 88.64,
+        "p99": 138.55,
+        "max": 138.55
+      },
+      "rasterMs": {
+        "n": 39,
+        "avg": 117.14,
+        "p50": 117.16,
+        "p90": 127.58,
+        "p99": 134.01,
+        "max": 134.01
+      },
+      "recordMs": {
+        "n": 38,
+        "avg": 38.45,
+        "p50": 27.03,
+        "p90": 83.33,
+        "p99": 138.13,
+        "max": 138.13
+      },
+      "over13_5ms": 39,
+      "over16_7ms": 39,
+      "over33ms": 39,
+      "drawn": 10500,
+      "culled": 0,
+      "tiny": 0,
+      "pathsDrawn": 10500,
+      "verbsDrawn": 296217,
+      "variant": "lod1.5",
+      "scale": 0.1,
+      "coldFrameWallMs": 1334.15,
+      "bboxCoverage": 1.1,
+      "scene": "random colors"
+    },
+    {
+      "scenario": "static lod1.5 scale=0.1 palette-8",
+      "frames": 40,
+      "fps": 6.9,
+      "totalMs": {
+        "n": 39,
+        "avg": 274.32,
+        "p50": 267.52,
+        "p90": 325.81,
+        "p99": 378.8,
+        "max": 378.8
+      },
+      "buildMs": {
+        "n": 39,
+        "avg": 100.63,
+        "p50": 95.11,
+        "p90": 179.35,
+        "p99": 232.53,
+        "max": 232.53
+      },
+      "rasterMs": {
+        "n": 39,
+        "avg": 130.16,
+        "p50": 133.7,
+        "p90": 137.12,
+        "p99": 138.62,
+        "max": 138.62
+      },
+      "recordMs": {
+        "n": 38,
+        "avg": 101.66,
+        "p50": 94.52,
+        "p90": 178.86,
+        "p99": 232.13,
+        "max": 232.13
+      },
+      "over13_5ms": 39,
+      "over16_7ms": 39,
+      "over33ms": 39,
+      "drawn": 10500,
+      "culled": 0,
+      "tiny": 0,
+      "pathsDrawn": 10500,
+      "verbsDrawn": 296217,
+      "variant": "lod1.5",
+      "scale": 0.1,
+      "coldFrameWallMs": 300.42,
+      "bboxCoverage": 1.1,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static lod3 below 2 scale=2.0 palette-8",
+      "frames": 63,
+      "fps": 41.9,
+      "totalMs": {
+        "n": 62,
+        "avg": 23.07,
+        "p50": 19.59,
+        "p90": 34.2,
+        "p99": 60.9,
+        "max": 67.32
+      },
+      "buildMs": {
+        "n": 62,
+        "avg": 8.65,
+        "p50": 5.1,
+        "p90": 17.95,
+        "p99": 45.8,
+        "max": 51.49
+      },
+      "rasterMs": {
+        "n": 62,
+        "avg": 5.46,
+        "p50": 5.37,
+        "p90": 5.9,
+        "p99": 6.3,
+        "max": 6.87
+      },
+      "recordMs": {
+        "n": 61,
+        "avg": 8.44,
+        "p50": 4.77,
+        "p90": 17.78,
+        "p99": 45.59,
+        "max": 51.19
+      },
+      "over13_5ms": 54,
+      "over16_7ms": 46,
+      "over33ms": 8,
+      "drawn": 265,
+      "culled": 10235,
+      "tiny": 0,
+      "pathsDrawn": 265,
+      "verbsDrawn": 52117,
+      "variant": "lod3 below 2",
+      "scale": 2.0,
+      "coldFrameWallMs": 72.13,
+      "bboxCoverage": 8.13,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static lod3 below 2 scale=1.0 palette-8",
+      "frames": 72,
+      "fps": 47.9,
+      "totalMs": {
+        "n": 71,
+        "avg": 29.15,
+        "p50": 26.59,
+        "p90": 36.29,
+        "p99": 60.59,
+        "max": 66.99
+      },
+      "buildMs": {
+        "n": 71,
+        "avg": 8.8,
+        "p50": 7.1,
+        "p90": 10.98,
+        "p99": 41.21,
+        "max": 42.96
+      },
+      "rasterMs": {
+        "n": 71,
+        "avg": 13.57,
+        "p50": 13.57,
+        "p90": 14.89,
+        "p99": 16.64,
+        "max": 17.91
+      },
+      "recordMs": {
+        "n": 70,
+        "avg": 8.62,
+        "p50": 6.9,
+        "p90": 10.69,
+        "p99": 40.95,
+        "max": 42.77
+      },
+      "over13_5ms": 71,
+      "over16_7ms": 71,
+      "over33ms": 15,
+      "drawn": 893,
+      "culled": 9607,
+      "tiny": 0,
+      "pathsDrawn": 893,
+      "verbsDrawn": 70303,
+      "variant": "lod3 below 2",
+      "scale": 1.0,
+      "coldFrameWallMs": 84.95,
+      "bboxCoverage": 7.74,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static lod3 below 2 scale=0.5 palette-8",
+      "frames": 40,
+      "fps": 24.4,
+      "totalMs": {
+        "n": 39,
+        "avg": 81.33,
+        "p50": 81.13,
+        "p90": 89.36,
+        "p99": 120.38,
+        "max": 120.38
+      },
+      "buildMs": {
+        "n": 39,
+        "avg": 14.45,
+        "p50": 11.23,
+        "p90": 25.27,
+        "p99": 66.74,
+        "max": 66.74
+      },
+      "rasterMs": {
+        "n": 39,
+        "avg": 40.43,
+        "p50": 40.77,
+        "p90": 43.01,
+        "p99": 45.63,
+        "max": 45.63
+      },
+      "recordMs": {
+        "n": 38,
+        "avg": 14.03,
+        "p50": 10.99,
+        "p90": 24.96,
+        "p99": 59.44,
+        "max": 59.44
+      },
+      "over13_5ms": 39,
+      "over16_7ms": 39,
+      "over33ms": 39,
+      "drawn": 3259,
+      "culled": 7241,
+      "tiny": 0,
+      "pathsDrawn": 3259,
+      "verbsDrawn": 157138,
+      "variant": "lod3 below 2",
+      "scale": 0.5,
+      "coldFrameWallMs": 133.94,
+      "bboxCoverage": 7.78,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static batch scale=1.0 palette-8",
+      "frames": 98,
+      "fps": 64.5,
+      "totalMs": {
+        "n": 97,
+        "avg": 18.69,
+        "p50": 19.03,
+        "p90": 22.93,
+        "p99": 26.66,
+        "max": 26.8
+      },
+      "buildMs": {
+        "n": 97,
+        "avg": 0.33,
+        "p50": 0.33,
+        "p90": 0.39,
+        "p99": 0.44,
+        "max": 0.7
+      },
+      "rasterMs": {
+        "n": 97,
+        "avg": 9.83,
+        "p50": 9.6,
+        "p90": 11.78,
+        "p99": 12.09,
+        "max": 12.53
+      },
+      "recordMs": {
+        "n": 96,
+        "avg": 0.18,
+        "p50": 0.19,
+        "p90": 0.21,
+        "p99": 0.25,
+        "max": 0.25
+      },
+      "over13_5ms": 86,
+      "over16_7ms": 64,
+      "over33ms": 0,
+      "drawn": 140,
+      "culled": 0,
+      "tiny": 0,
+      "pathsDrawn": 140,
+      "verbsDrawn": 0,
+      "variant": "batch",
+      "scale": 1.0,
+      "coldFrameWallMs": 2080.36,
+      "bboxCoverage": 7.74,
+      "batchBuildMs": 2064.79,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static batch+lod1.5 scale=1.0 palette-8",
+      "frames": 100,
+      "fps": 66.0,
+      "totalMs": {
+        "n": 99,
+        "avg": 20.62,
+        "p50": 20.45,
+        "p90": 26.27,
+        "p99": 28.27,
+        "max": 28.45
+      },
+      "buildMs": {
+        "n": 99,
+        "avg": 0.37,
+        "p50": 0.35,
+        "p90": 0.46,
+        "p99": 0.72,
+        "max": 0.89
+      },
+      "rasterMs": {
+        "n": 99,
+        "avg": 11.27,
+        "p50": 11.79,
+        "p90": 12.31,
+        "p99": 12.74,
+        "max": 13.06
+      },
+      "recordMs": {
+        "n": 98,
+        "avg": 0.2,
+        "p50": 0.2,
+        "p90": 0.24,
+        "p99": 0.35,
+        "max": 0.39
+      },
+      "over13_5ms": 97,
+      "over16_7ms": 79,
+      "over33ms": 0,
+      "drawn": 140,
+      "culled": 0,
+      "tiny": 0,
+      "pathsDrawn": 140,
+      "verbsDrawn": 0,
+      "variant": "batch+lod1.5",
+      "scale": 1.0,
+      "coldFrameWallMs": 670.12,
+      "bboxCoverage": 7.74,
+      "batchBuildMs": 649.87,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static batch scale=0.5 palette-8",
+      "frames": 57,
+      "fps": 37.6,
+      "totalMs": {
+        "n": 56,
+        "avg": 55.44,
+        "p50": 55.63,
+        "p90": 67.33,
+        "p99": 71.85,
+        "max": 72.49
+      },
+      "buildMs": {
+        "n": 56,
+        "avg": 0.58,
+        "p50": 0.51,
+        "p90": 0.63,
+        "p99": 1.73,
+        "max": 2.03
+      },
+      "rasterMs": {
+        "n": 56,
+        "avg": 26.8,
+        "p50": 26.93,
+        "p90": 30.53,
+        "p99": 31.21,
+        "max": 31.54
+      },
+      "recordMs": {
+        "n": 55,
+        "avg": 0.38,
+        "p50": 0.36,
+        "p90": 0.44,
+        "p99": 0.61,
+        "max": 1.54
+      },
+      "over13_5ms": 56,
+      "over16_7ms": 56,
+      "over33ms": 56,
+      "drawn": 269,
+      "culled": 0,
+      "tiny": 0,
+      "pathsDrawn": 269,
+      "verbsDrawn": 0,
+      "variant": "batch",
+      "scale": 0.5,
+      "coldFrameWallMs": 623.55,
+      "bboxCoverage": 7.78,
+      "batchBuildMs": 576.02,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static batch+lod1.5 scale=0.5 palette-8",
+      "frames": 93,
+      "fps": 61.6,
+      "totalMs": {
+        "n": 92,
+        "avg": 24.41,
+        "p50": 23.74,
+        "p90": 29.25,
+        "p99": 43.49,
+        "max": 49.54
+      },
+      "buildMs": {
+        "n": 92,
+        "avg": 0.56,
+        "p50": 0.52,
+        "p90": 0.67,
+        "p99": 0.94,
+        "max": 1.18
+      },
+      "rasterMs": {
+        "n": 92,
+        "avg": 14.54,
+        "p50": 14.21,
+        "p90": 15.13,
+        "p99": 17.11,
+        "max": 32.22
+      },
+      "recordMs": {
+        "n": 91,
+        "avg": 0.38,
+        "p50": 0.35,
+        "p90": 0.46,
+        "p99": 0.6,
+        "max": 0.98
+      },
+      "over13_5ms": 92,
+      "over16_7ms": 91,
+      "over33ms": 3,
+      "drawn": 269,
+      "culled": 0,
+      "tiny": 0,
+      "pathsDrawn": 269,
+      "verbsDrawn": 0,
+      "variant": "batch+lod1.5",
+      "scale": 0.5,
+      "coldFrameWallMs": 403.56,
+      "bboxCoverage": 7.78,
+      "batchBuildMs": 368.38,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static batch scale=0.25 palette-8",
+      "frames": 40,
+      "fps": 20.4,
+      "totalMs": {
+        "n": 39,
+        "avg": 101.07,
+        "p50": 101.34,
+        "p90": 111.54,
+        "p99": 118.08,
+        "max": 118.08
+      },
+      "buildMs": {
+        "n": 39,
+        "avg": 0.77,
+        "p50": 0.74,
+        "p90": 0.86,
+        "p99": 1.63,
+        "max": 1.63
+      },
+      "rasterMs": {
+        "n": 39,
+        "avg": 49.5,
+        "p50": 50.07,
+        "p90": 54.44,
+        "p99": 62.23,
+        "max": 62.23
+      },
+      "recordMs": {
+        "n": 38,
+        "avg": 0.6,
+        "p50": 0.57,
+        "p90": 0.69,
+        "p99": 1.37,
+        "max": 1.37
+      },
+      "over13_5ms": 39,
+      "over16_7ms": 39,
+      "over33ms": 39,
+      "drawn": 411,
+      "culled": 0,
+      "tiny": 0,
+      "pathsDrawn": 411,
+      "verbsDrawn": 0,
+      "variant": "batch",
+      "scale": 0.25,
+      "coldFrameWallMs": 941.94,
+      "bboxCoverage": 5.1,
+      "batchBuildMs": 886.55,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static batch+lod1.5 scale=0.25 palette-8",
+      "frames": 94,
+      "fps": 62.0,
+      "totalMs": {
+        "n": 93,
+        "avg": 29.59,
+        "p50": 29.41,
+        "p90": 39.84,
+        "p99": 43.95,
+        "max": 45.41
+      },
+      "buildMs": {
+        "n": 93,
+        "avg": 0.7,
+        "p50": 0.68,
+        "p90": 0.88,
+        "p99": 1.05,
+        "max": 1.18
+      },
+      "rasterMs": {
+        "n": 93,
+        "avg": 15.59,
+        "p50": 16.49,
+        "p90": 16.85,
+        "p99": 17.16,
+        "max": 17.65
+      },
+      "recordMs": {
+        "n": 92,
+        "avg": 0.53,
+        "p50": 0.51,
+        "p90": 0.69,
+        "p99": 0.82,
+        "max": 1.01
+      },
+      "over13_5ms": 93,
+      "over16_7ms": 92,
+      "over33ms": 27,
+      "drawn": 411,
+      "culled": 0,
+      "tiny": 0,
+      "pathsDrawn": 411,
+      "verbsDrawn": 0,
+      "variant": "batch+lod1.5",
+      "scale": 0.25,
+      "coldFrameWallMs": 270.55,
+      "bboxCoverage": 5.1,
+      "batchBuildMs": 239.09,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static batch scale=0.15 palette-8",
+      "frames": 40,
+      "fps": 16.5,
+      "totalMs": {
+        "n": 39,
+        "avg": 125.76,
+        "p50": 123.36,
+        "p90": 137.57,
+        "p99": 149.13,
+        "max": 149.13
+      },
+      "buildMs": {
+        "n": 39,
+        "avg": 0.78,
+        "p50": 0.73,
+        "p90": 0.92,
+        "p99": 1.33,
+        "max": 1.33
+      },
+      "rasterMs": {
+        "n": 39,
+        "avg": 61.92,
+        "p50": 61.53,
+        "p90": 63.32,
+        "p99": 67.54,
+        "max": 67.54
+      },
+      "recordMs": {
+        "n": 38,
+        "avg": 0.61,
+        "p50": 0.57,
+        "p90": 0.73,
+        "p99": 1.14,
+        "max": 1.14
+      },
+      "over13_5ms": 39,
+      "over16_7ms": 39,
+      "over33ms": 39,
+      "drawn": 411,
+      "culled": 0,
+      "tiny": 0,
+      "pathsDrawn": 411,
+      "verbsDrawn": 0,
+      "variant": "batch",
+      "scale": 0.15,
+      "coldFrameWallMs": 2387.15,
+      "bboxCoverage": 2.48,
+      "batchBuildMs": 1954.36,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static batch+lod1.5 scale=0.15 palette-8",
+      "frames": 97,
+      "fps": 64.4,
+      "totalMs": {
+        "n": 96,
+        "avg": 24.54,
+        "p50": 24.95,
+        "p90": 30.0,
+        "p99": 34.58,
+        "max": 35.99
+      },
+      "buildMs": {
+        "n": 96,
+        "avg": 0.8,
+        "p50": 0.75,
+        "p90": 1.0,
+        "p99": 1.47,
+        "max": 1.64
+      },
+      "rasterMs": {
+        "n": 96,
+        "avg": 14.7,
+        "p50": 14.66,
+        "p90": 15.01,
+        "p99": 15.72,
+        "max": 17.74
+      },
+      "recordMs": {
+        "n": 95,
+        "avg": 0.6,
+        "p50": 0.56,
+        "p90": 0.75,
+        "p99": 1.14,
+        "max": 1.29
+      },
+      "over13_5ms": 96,
+      "over16_7ms": 94,
+      "over33ms": 3,
+      "drawn": 411,
+      "culled": 0,
+      "tiny": 0,
+      "pathsDrawn": 411,
+      "verbsDrawn": 0,
+      "variant": "batch+lod1.5",
+      "scale": 0.15,
+      "coldFrameWallMs": 3191.86,
+      "bboxCoverage": 2.48,
+      "batchBuildMs": 3132.88,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static batch scale=0.05 palette-8",
+      "frames": 40,
+      "fps": 18.0,
+      "totalMs": {
+        "n": 39,
+        "avg": 111.32,
+        "p50": 109.24,
+        "p90": 130.23,
+        "p99": 134.35,
+        "max": 134.35
+      },
+      "buildMs": {
+        "n": 39,
+        "avg": 0.99,
+        "p50": 0.77,
+        "p90": 0.95,
+        "p99": 9.5,
+        "max": 9.5
+      },
+      "rasterMs": {
+        "n": 39,
+        "avg": 55.98,
+        "p50": 54.16,
+        "p90": 66.49,
+        "p99": 72.92,
+        "max": 72.92
+      },
+      "recordMs": {
+        "n": 38,
+        "avg": 0.59,
+        "p50": 0.59,
+        "p90": 0.7,
+        "p99": 0.85,
+        "max": 0.85
+      },
+      "over13_5ms": 39,
+      "over16_7ms": 39,
+      "over33ms": 39,
+      "drawn": 411,
+      "culled": 0,
+      "tiny": 0,
+      "pathsDrawn": 411,
+      "verbsDrawn": 0,
+      "variant": "batch",
+      "scale": 0.05,
+      "coldFrameWallMs": 1340.98,
+      "bboxCoverage": 0.28,
+      "batchBuildMs": 1305.03,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static batch+lod1.5 scale=0.05 palette-8",
+      "frames": 95,
+      "fps": 63.3,
+      "totalMs": {
+        "n": 94,
+        "avg": 19.93,
+        "p50": 19.32,
+        "p90": 25.45,
+        "p99": 30.17,
+        "max": 40.31
+      },
+      "buildMs": {
+        "n": 94,
+        "avg": 0.77,
+        "p50": 0.76,
+        "p90": 0.86,
+        "p99": 1.01,
+        "max": 1.12
+      },
+      "rasterMs": {
+        "n": 94,
+        "avg": 11.04,
+        "p50": 10.96,
+        "p90": 11.36,
+        "p99": 13.35,
+        "max": 13.37
+      },
+      "recordMs": {
+        "n": 93,
+        "avg": 0.59,
+        "p50": 0.57,
+        "p90": 0.65,
+        "p99": 0.84,
+        "max": 0.9
+      },
+      "over13_5ms": 89,
+      "over16_7ms": 68,
+      "over33ms": 1,
+      "drawn": 411,
+      "culled": 0,
+      "tiny": 0,
+      "pathsDrawn": 411,
+      "verbsDrawn": 0,
+      "variant": "batch+lod1.5",
+      "scale": 0.05,
+      "coldFrameWallMs": 2029.71,
+      "bboxCoverage": 0.28,
+      "batchBuildMs": 2005.98,
+      "scene": "palette 8"
+    },
+    {
+      "scenario": "static batch+lod1.5 scale=0.15 random-colors",
+      "frames": 40,
+      "fps": 8.9,
+      "totalMs": {
+        "n": 39,
+        "avg": 229.9,
+        "p50": 233.12,
+        "p90": 256.35,
+        "p99": 269.86,
+        "max": 269.86
+      },
+      "buildMs": {
+        "n": 39,
+        "avg": 22.25,
+        "p50": 11.27,
+        "p90": 53.41,
+        "p99": 100.28,
+        "max": 100.28
+      },
+      "rasterMs": {
+        "n": 39,
+        "avg": 114.15,
+        "p50": 112.91,
+        "p90": 128.0,
+        "p99": 134.46,
+        "max": 134.46
+      },
+      "recordMs": {
+        "n": 38,
+        "avg": 22.05,
+        "p50": 10.78,
+        "p90": 51.06,
+        "p99": 99.88,
+        "max": 99.88
+      },
+      "over13_5ms": 39,
+      "over16_7ms": 39,
+      "over33ms": 39,
+      "drawn": 10000,
+      "culled": 0,
+      "tiny": 0,
+      "pathsDrawn": 10000,
+      "verbsDrawn": 0,
+      "variant": "batch+lod1.5",
+      "scale": 0.15,
+      "coldFrameWallMs": 637.14,
+      "bboxCoverage": 2.48,
+      "batchBuildMs": 559.3,
+      "scene": "random colors"
+    },
+    {
+      "scenario": "proxy render scale=1.0 (lod1.5, palette 8)",
+      "firstRenderMs": 102.52,
+      "secondRenderMs": 27.96,
+      "rssMB": 424
+    },
+    {
+      "scenario": "proxy render scale=0.5 (lod1.5, palette 8)",
+      "firstRenderMs": 132.14,
+      "secondRenderMs": 84.09,
+      "rssMB": 427
+    },
+    {
+      "scenario": "proxy render scale=0.25 (lod1.5, palette 8)",
+      "firstRenderMs": 325.05,
+      "secondRenderMs": 179.63,
+      "rssMB": 435
+    },
+    {
+      "scenario": "proxy render scale=0.15 (lod1.5, palette 8)",
+      "firstRenderMs": 330.53,
+      "secondRenderMs": 232.06,
+      "rssMB": 522
+    },
+    {
+      "scenario": "proxy render scale=0.05 (lod1.5, palette 8)",
+      "firstRenderMs": 420.61,
+      "secondRenderMs": 256.49,
+      "rssMB": 570
+    },
+    {
+      "scenario": "zoom 1..0.05..1 using a stale bitmap proxy",
+      "frames": 239,
+      "fps": 59.6,
+      "totalMs": {
+        "n": 240,
+        "avg": 10.56,
+        "p50": 9.35,
+        "p90": 15.31,
+        "p99": 33.92,
+        "max": 168.29
+      },
+      "buildMs": {
+        "n": 240,
+        "avg": 0.26,
+        "p50": 0.16,
+        "p90": 0.19,
+        "p99": 0.62,
+        "max": 16.65
+      },
+      "rasterMs": {
+        "n": 240,
+        "avg": 0.84,
+        "p50": 0.73,
+        "p90": 0.86,
+        "p99": 4.03,
+        "max": 13.01
+      },
+      "recordMs": {
+        "n": 238,
+        "avg": 0.02,
+        "p50": 0.02,
+        "p90": 0.02,
+        "p99": 0.04,
+        "max": 0.04
+      },
+      "over13_5ms": 53,
+      "over16_7ms": 12,
+      "over33ms": 3,
+      "drawn": 1,
+      "culled": 0,
+      "tiny": 0,
+      "pathsDrawn": 1,
+      "verbsDrawn": 0,
+      "variant": "proxy"
+    }
+  ]
+}

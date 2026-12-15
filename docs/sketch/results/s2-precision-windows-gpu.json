@@ -1,0 +1,60 @@
+{
+  "environment": {
+    "when": "2026-12-15T10:50:14.601643",
+    "os": "windows",
+    "osVersion": "\"Windows 10 Pro\" 10.0 (Build 26300)",
+    "cpus": 12,
+    "buildMode": "profile",
+    "dart": "3.13.2",
+    "devicePixelRatio": 1.0,
+    "logicalSize": [
+      1264.0,
+      625.0
+    ],
+    "displayRefreshHz": 75.0,
+    "rendererBackend": "not recorded"
+  },
+  "scenes": [],
+  "results": [
+    {
+      "scenario": "precision far=10000.0 zoom=7.3",
+      "localFrameErrorPx": 0.0,
+      "rootMatrixErrorPx": 0.0
+    },
+    {
+      "scenario": "precision far=10000.0 zoom=47.3",
+      "localFrameErrorPx": 0.0,
+      "rootMatrixErrorPx": 0.0008
+    },
+    {
+      "scenario": "precision far=100000.0 zoom=7.3",
+      "localFrameErrorPx": 0.0,
+      "rootMatrixErrorPx": 0.0
+    },
+    {
+      "scenario": "precision far=100000.0 zoom=47.3",
+      "localFrameErrorPx": 0.0,
+      "rootMatrixErrorPx": 0.3677
+    },
+    {
+      "scenario": "precision far=1000000.0 zoom=7.3",
+      "localFrameErrorPx": 0.0,
+      "rootMatrixErrorPx": 0.365
+    },
+    {
+      "scenario": "precision far=1000000.0 zoom=47.3",
+      "localFrameErrorPx": 0.0,
+      "rootMatrixErrorPx": 1.6067
+    },
+    {
+      "scenario": "precision far=10000000.0 zoom=7.3",
+      "localFrameErrorPx": 0.0,
+      "rootMatrixErrorPx": 5.2589
+    },
+    {
+      "scenario": "precision far=10000000.0 zoom=47.3",
+      "localFrameErrorPx": 0.0,
+      "rootMatrixErrorPx": 34.5979
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+storage_bench 2026-12-15T10:13:53.289145  windows "Windows 11 Pro" 10.0 (Build 26300)  cpus=12
+Synthetic data (see benchmark/gen.dart), 10,000 strokes, mean 100 samples at 120 Hz. Real device captures are pending (device checklist).
+
+== realistic (full-entropy xy, float32 pressure): 10000 strokes, 998231 samples
+variant                                        MB  B/sample   enc ms   dec ms |    gz MB  gz B/smp  gz enc ms  gz dec ms
+json (whole document)                       80.04      84.1     1020      694 |    28.42      29.9       1590        212
+fixed64 (samples only)                      45.73      48.0       26       30 |    20.98      22.0        577        100
+ssb (samples only)                          25.75      27.1       26       67 |    17.95      18.9        562         78
+ssb-xor (samples only)                      25.75      27.1       51       73 |    17.27      18.1        580         75
+container (whole document, ssb + CRC)       30.15      31.7      189      240 |    18.44      19.4        588         86
+
+Random access (container): open (CRC + structure JSON) 130.1 ms, then read one stroke 99.8 us (structure scan included). JSON: reading one stroke needs the full decode (694 ms). strokes=10000
+Revision after "add one stroke": JSON rewrites 80.0 MB; container needs 4458 KB structure + 4.0 KB of new sample blocks (other 10000 blocks are byte-identical to the previous revision)
+Revision after "move one stroke": JSON rewrites 80.0 MB; container needs 4458 KB structure + 0.0 KB of new sample blocks (other 10000 blocks are byte-identical to the previous revision)
+Revision after "change one stroke color": JSON rewrites 80.0 MB; container needs 4458 KB structure + 0.0 KB of new sample blocks (other 10000 blocks are byte-identical to the previous revision)
+
+== realistic + tilt/azimuth: 10000 strokes, 998231 samples
+variant                                        MB  B/sample   enc ms   dec ms |    gz MB  gz B/smp  gz enc ms  gz dec ms
+json (whole document)                      106.37     111.7     1426      851 |    31.70      33.3       2030        249
+fixed64 (samples only)                      45.73      48.0       31       27 |    23.32      24.5        762        106
+ssb (samples only)                          40.99      43.1       45       81 |    18.54      19.5        638         88
+ssb-xor (samples only)                      40.99      43.1       76      124 |    17.88      18.8        843        116
+container (whole document, ssb + CRC)       45.38      47.7      288      317 |    19.02      20.0        714        105
+
+== best case (xy on a 1/64 grid): 10000 strokes, 998231 samples
+variant                                        MB  B/sample   enc ms   dec ms |    gz MB  gz B/smp  gz enc ms  gz dec ms
+json (whole document)                       62.03      65.2     1273      669 |    16.03      16.8       1467        176
+fixed64 (samples only)                      45.73      48.0       29       34 |    12.18      12.8        898         79
+ssb (samples only)                          25.75      27.1       36       85 |     8.36       8.8        984         61
+ssb-xor (samples only)                      25.75      27.1       73      100 |     7.72       8.1        955         73
+container (whole document, ssb + CRC)       30.15      31.7      224      329 |     8.84       9.3       1166         72

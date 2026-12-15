@@ -1,0 +1,6 @@
+ops_bench 2026-12-15T10:56:24.357132  windows "Windows 11 Pro" 10.0 (Build 26300)  cpus=12
+Times are microseconds per call. Strokes have 30 samples here to keep 50k strokes in memory.
+ strokes  add stroke     undo  delete 1  move 100   group 50   validate   bounds  build ms   hit pt  erase seg   marquee  cull walk
+    1000         134      110       150       125        627        573      187         2       37         60       138        132
+   10000        1451     1584      2247      1439       8206       5896     1237        20      360        814      1661       1479
+   50000        9744     9187     14852      9916      47813      35762     7446       118     2320       4080      9101       7970

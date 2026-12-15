@@ -1,0 +1,609 @@
+import 'dart:collection';
+
+import 'model.dart';
+
+/// Thrown when an operation cannot be applied. The scene is left unchanged.
+class OperationRejected implements Exception {
+  OperationRejected(this.message);
+  final String message;
+  @override
+  String toString() => 'OperationRejected: $message';
+}
+
+typedef OpResult = ({Scene scene, Operation inverse});
+
+/// A mutable copy of a scene used while one operation (or a whole [Batch]) runs. It is created once per
+/// [Operation.apply], so a batch of k primitive operations copies the element map once, not k times.
+/// It is discarded if any operation throws, which makes every operation atomic.
+class SceneWorkingCopy {
+  SceneWorkingCopy(Scene s)
+      : elements = Map.of(s.elements),
+        layers = List.of(s.layers);
+
+  final Map<String, Element> elements;
+  final List<Layer> layers;
+  Map<String, String>? _parent;
+
+  Map<String, String> get _parents {
+    final m = _parent;
+    if (m != null) return m;
+    final built = <String, String>{};
+    for (final l in layers) {
+      for (final id in l.elementIds) {
+        built[id] = l.id;
+      }
+    }
+    for (final e in elements.values) {
+      if (e is GroupElement) {
+        for (final c in e.childIds) {
+          built[c] = e.id;
+        }
+      }
+    }
+    return _parent = built;
+  }
+
+  int layerIndex(String id) => layers.indexWhere((l) => l.id == id);
+
+  bool exists(String id) => elements.containsKey(id) || layerIndex(id) >= 0;
+
+  /// The id list of a layer or group, or null when [containerId] is neither.
+  List<String>? children(String containerId) {
+    final li = layerIndex(containerId);
+    if (li >= 0) return layers[li].elementIds;
+    final g = elements[containerId];
+    return g is GroupElement ? g.childIds : null;
+  }
+
+  void setChildren(String containerId, List<String> ids) {
+    final view = UnmodifiableListView(ids);
+    final li = layerIndex(containerId);
+    if (li >= 0) {
+      layers[li] = layers[li].copyWith(elementIds: view);
+    } else {
+      elements[containerId] = (elements[containerId]! as GroupElement).copyWith(childIds: view);
+    }
+  }
+
+  Placement? placement(String id) {
+    final c = _parents[id];
+    if (c == null) return null;
+    final list = children(c)!;
+    return (containerId: c, isLayer: layerIndex(c) >= 0, index: list.indexOf(id));
+  }
+
+  /// Inserts [id] into a container and records its parent.
+  void insertChild(String containerId, int index, String id) {
+    final list = [...children(containerId)!]..insert(index, id);
+    setChildren(containerId, list);
+    _parents[id] = containerId;
+  }
+
+  void removeChild(String containerId, int index, String id) {
+    final list = [...children(containerId)!]..removeAt(index);
+    setChildren(containerId, list);
+    _parents.remove(id);
+  }
+
+  bool isInSubtree(String root, String candidate) {
+    if (root == candidate) return true;
+    final e = elements[root];
+    if (e is GroupElement) {
+      for (final c in e.childIds) {
+        if (isInSubtree(c, candidate)) return true;
+      }
+    }
+    return false;
+  }
+
+  Scene toScene() => Scene.unsafeOwn(layers, elements);
+}
+
+/// A reversible scene change. [apply] returns the new scene and the exact inverse operation, computed from the
+/// scene it was applied to, so undo restores identities, positions in z-order and element objects.
+abstract class Operation {
+  const Operation();
+  String get label;
+
+  /// Applies to [scene] and returns the new scene with the inverse. Atomic: throws [OperationRejected] and changes nothing.
+  OpResult apply(Scene scene) {
+    final w = SceneWorkingCopy(scene);
+    final inv = applyTo(w);
+    return (scene: w.toScene(), inverse: inv);
+  }
+
+  /// Applies to a working copy and returns the inverse. For operation authors; [apply] is the public entry point.
+  Operation applyTo(SceneWorkingCopy w);
+
+  /// Rough heap size of the data this operation (and its inverse) retain.
+  int get approxBytes => 64;
+}
+
+class Batch extends Operation {
+  const Batch(this.label, this.ops);
+  @override
+  final String label;
+  final List<Operation> ops;
+
+  @override
+  Operation applyTo(SceneWorkingCopy w) {
+    final inverses = <Operation>[];
+    for (final op in ops) {
+      inverses.add(op.applyTo(w));
+    }
+    return Batch(label, inverses.reversed.toList());
+  }
+
+  @override
+  int get approxBytes => ops.fold(64, (a, o) => a + o.approxBytes);
+}
+
+/// Adds [element] to a layer or group at [index] (null: on top). A group must be added empty.
+class AddElement extends Operation {
+  const AddElement(this.element, this.containerId, [this.index]);
+  final Element element;
+  final String containerId;
+  final int? index;
+
+  @override
+  String get label => 'Add ${element.type}';
+
+  @override
+  int get approxBytes => 64 + element.approxBytes;
+
+  @override
+  Operation applyTo(SceneWorkingCopy w) {
+    final e = element;
+    if (w.exists(e.id)) throw OperationRejected('id ${e.id} already exists');
+    final c = w.children(containerId);
+    if (c == null) throw OperationRejected('container $containerId does not exist');
+    if (e is GroupElement && e.childIds.isNotEmpty) throw OperationRejected('a group must be added empty');
+    final i = index ?? c.length;
+    if (i < 0 || i > c.length) throw OperationRejected('index $i out of range 0..${c.length}');
+    w.elements[e.id] = e;
+    w.insertChild(containerId, i, e.id);
+    return RemoveElement(e.id);
+  }
+}
+
+/// Removes one element that has no children. The inverse restores the same object at the same z-position.
+class RemoveElement extends Operation {
+  const RemoveElement(this.id);
+  final String id;
+
+  @override
+  String get label => 'Remove element';
+
+  @override
+  Operation applyTo(SceneWorkingCopy w) {
+    final e = w.elements[id];
+    final p = w.placement(id);
+    if (e == null || p == null) throw OperationRejected('element $id does not exist');
+    if (e is GroupElement && e.childIds.isNotEmpty) throw OperationRejected('group $id still has children');
+    w.removeChild(p.containerId, p.index, id);
+    w.elements.remove(id);
+    return AddElement(e, p.containerId, p.index);
+  }
+}
+
+/// Replaces an element with a changed version of itself (same id and type, same children for groups).
+class ReplaceElement extends Operation {
+  const ReplaceElement(this.element, {this.opLabel = 'Edit element'});
+  final Element element;
+  final String opLabel;
+
+  @override
+  String get label => opLabel;
+
+  @override
+  int get approxBytes => 64 + element.approxBytes;
+
+  @override
+  Operation applyTo(SceneWorkingCopy w) {
+    final old = w.elements[element.id];
+    if (old == null) throw OperationRejected('element ${element.id} does not exist');
+    if (old.type != element.type) throw OperationRejected('cannot change the type of ${element.id}');
+    final e = element;
+    if (old is GroupElement && e is GroupElement && !_sameList(old.childIds, e.childIds)) {
+      throw OperationRejected('group membership changes through MoveElement');
+    }
+    w.elements[e.id] = e;
+    return ReplaceElement(old, opLabel: opLabel);
+  }
+}
+
+bool _sameList(List<String> a, List<String> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// Moves an element to [index] of [containerId] (index after the element is taken out; null: on top).
+class MoveElement extends Operation {
+  const MoveElement(this.id, this.containerId, [this.index]);
+  final String id, containerId;
+  final int? index;
+
+  @override
+  String get label => 'Reorder';
+
+  @override
+  Operation applyTo(SceneWorkingCopy w) {
+    final p = w.placement(id);
+    if (p == null) throw OperationRejected('element $id does not exist');
+    if (w.children(containerId) == null) throw OperationRejected('container $containerId does not exist');
+    if (w.isInSubtree(id, containerId)) throw OperationRejected('cannot move $id into itself');
+    w.removeChild(p.containerId, p.index, id);
+    final to = w.children(containerId)!;
+    final i = index ?? to.length;
+    if (i < 0 || i > to.length) {
+      // restore before rejecting so a failed move inside a batch still leaves the copy consistent
+      w.insertChild(p.containerId, p.index, id);
+      throw OperationRejected('index $i out of range 0..${to.length}');
+    }
+    w.insertChild(containerId, i, id);
+    return MoveElement(id, p.containerId, p.index);
+  }
+}
+
+class AddLayer extends Operation {
+  const AddLayer(this.layer, [this.index]);
+  final Layer layer;
+  final int? index;
+
+  @override
+  String get label => 'Add layer';
+
+  @override
+  Operation applyTo(SceneWorkingCopy w) {
+    if (w.exists(layer.id)) throw OperationRejected('id ${layer.id} already exists');
+    if (layer.elementIds.isNotEmpty) throw OperationRejected('a layer must be added empty');
+    final i = index ?? w.layers.length;
+    if (i < 0 || i > w.layers.length) throw OperationRejected('layer index out of range');
+    w.layers.insert(i, layer);
+    return RemoveLayer(layer.id);
+  }
+}
+
+class RemoveLayer extends Operation {
+  const RemoveLayer(this.id);
+  final String id;
+
+  @override
+  String get label => 'Remove layer';
+
+  @override
+  Operation applyTo(SceneWorkingCopy w) {
+    final i = w.layerIndex(id);
+    if (i < 0) throw OperationRejected('layer $id does not exist');
+    final l = w.layers[i];
+    if (l.elementIds.isNotEmpty) throw OperationRejected('layer $id is not empty');
+    if (w.layers.length == 1) throw OperationRejected('the last layer cannot be removed');
+    w.layers.removeAt(i);
+    return AddLayer(l, i);
+  }
+}
+
+/// Changes a layer's name, visibility, lock and opacity. Its element list is not changed.
+class UpdateLayer extends Operation {
+  const UpdateLayer(this.layerId, {this.name, this.visible, this.locked, this.opacity});
+  final String layerId;
+  final String? name;
+  final bool? visible, locked;
+  final double? opacity;
+
+  @override
+  String get label => 'Edit layer';
+
+  @override
+  Operation applyTo(SceneWorkingCopy w) {
+    final i = w.layerIndex(layerId);
+    if (i < 0) throw OperationRejected('layer $layerId does not exist');
+    final old = w.layers[i];
+    w.layers[i] = old.copyWith(name: name, visible: visible, locked: locked, opacity: opacity);
+    return UpdateLayer(layerId, name: old.name, visible: old.visible, locked: old.locked, opacity: old.opacity);
+  }
+}
+
+class MoveLayer extends Operation {
+  const MoveLayer(this.id, this.index);
+  final String id;
+  final int index;
+
+  @override
+  String get label => 'Reorder layer';
+
+  @override
+  Operation applyTo(SceneWorkingCopy w) {
+    final i = w.layerIndex(id);
+    if (i < 0) throw OperationRejected('layer $id does not exist');
+    final l = w.layers.removeAt(i);
+    if (index < 0 || index > w.layers.length) {
+      w.layers.insert(i, l);
+      throw OperationRejected('layer index out of range');
+    }
+    w.layers.insert(index, l);
+    return MoveLayer(id, i);
+  }
+}
+
+enum ZOrder { toFront, toBack, forward, backward }
+
+/// Builders that turn an intent into primitive operations, computed against the scene the user is looking at.
+/// The result is a [Batch] of primitives, so its inverse is exact by construction.
+class Edits {
+  const Edits._();
+
+  static Operation add(String layerId, Element e, {int? index}) => AddElement(e, layerId, index);
+
+  /// Removes the elements and everything inside any group among them.
+  static Operation remove(Scene s, Iterable<String> ids) {
+    final top = _topmost(s, ids);
+    final ops = <Operation>[];
+    for (final id in top) {
+      final sub = s.subtreeOf(id).reversed; // children before parents
+      for (final x in sub) {
+        ops.add(RemoveElement(x));
+      }
+    }
+    return Batch(ops.length == 1 ? 'Delete' : 'Delete ${top.length} elements', ops);
+  }
+
+  /// Moves elements by a vector in document space. Elements inside a group are moved in that group's frame.
+  static Operation translate(Scene s, Iterable<String> ids, double dx, double dy) {
+    final ops = <Operation>[];
+    for (final id in _topmost(s, ids)) {
+      final e = s.elements[id];
+      if (e == null) throw OperationRejected('element $id does not exist');
+      final p = s.placementOf(id);
+      var lx = dx, ly = dy;
+      if (p != null && !p.isLayer) {
+        final inv = s.documentAffine(p.containerId).invert();
+        if (inv == null) throw OperationRejected('parent frame of $id is singular');
+        lx = inv.a * dx + inv.c * dy;
+        ly = inv.b * dx + inv.d * dy;
+      }
+      ops.add(ReplaceElement(e.withFrame(e.frame.translated(lx, ly)), opLabel: 'Move'));
+    }
+    return Batch('Move', ops);
+  }
+
+  static Operation zOrder(Scene s, String id, ZOrder how) {
+    final p = s.placementOf(id);
+    if (p == null) throw OperationRejected('element $id does not exist');
+    final n = (s.layerById(p.containerId)?.elementIds ?? (s.elements[p.containerId] as GroupElement).childIds).length;
+    final target = switch (how) {
+      ZOrder.toFront => n - 1,
+      ZOrder.toBack => 0,
+      ZOrder.forward => (p.index + 1).clamp(0, n - 1),
+      ZOrder.backward => (p.index - 1).clamp(0, n - 1),
+    };
+    return MoveElement(id, p.containerId, target);
+  }
+
+  static Operation moveToLayer(Scene s, Iterable<String> ids, String layerId) {
+    if (s.layerById(layerId) == null) throw OperationRejected('layer $layerId does not exist');
+    final ops = <Operation>[];
+    for (final id in _topmost(s, ids)) {
+      final p = s.placementOf(id);
+      if (p == null) throw OperationRejected('element $id does not exist');
+      if (!p.isLayer) throw OperationRejected('$id is inside a group; ungroup it first');
+      ops.add(MoveElement(id, layerId));
+    }
+    return Batch('Move to layer', ops);
+  }
+
+  /// Groups top-level elements of one layer. The group sits above its topmost member; members keep their order,
+  /// and because the new group's frame is the identity nothing moves on screen.
+  static Operation group(Scene s, String groupId, Iterable<String> ids) {
+    final list = _topmost(s, ids);
+    if (list.length < 2) throw OperationRejected('grouping needs at least two elements');
+    String? layer;
+    final placed = <(int, String)>[];
+    for (final id in list) {
+      final p = s.placementOf(id);
+      if (p == null) throw OperationRejected('element $id does not exist');
+      if (!p.isLayer) throw OperationRejected('$id is inside a group');
+      if (layer != null && layer != p.containerId) throw OperationRejected('elements are on different layers');
+      layer = p.containerId;
+      placed.add((p.index, id));
+    }
+    placed.sort((a, b) => a.$1.compareTo(b.$1));
+    final ops = <Operation>[AddElement(GroupElement(id: groupId, childIds: const []), layer!, placed.last.$1 + 1)];
+    for (final m in placed) {
+      ops.add(MoveElement(m.$2, groupId));
+    }
+    return Batch('Group', ops);
+  }
+
+  /// Dissolves a group. Children take the group's place in z-order with their frames composed with the group's.
+  static Operation ungroup(Scene s, String groupId) {
+    final g = s.elements[groupId];
+    final p = s.placementOf(groupId);
+    if (g is! GroupElement || p == null) throw OperationRejected('$groupId is not a group');
+    final ops = <Operation>[];
+    var at = p.index + 1;
+    for (final id in g.childIds) {
+      final c = s.elements[id]!;
+      ops.add(ReplaceElement(c.withFrame(c.frame.composedWith(g.frame)), opLabel: 'Ungroup'));
+      ops.add(MoveElement(id, p.containerId, at++));
+    }
+    ops.add(RemoveElement(groupId));
+    return Batch('Ungroup', ops);
+  }
+
+  /// Deletes a layer together with its elements.
+  static Operation deleteLayer(Scene s, String layerId) {
+    final l = s.layerById(layerId);
+    if (l == null) throw OperationRejected('layer $layerId does not exist');
+    return Batch('Delete layer', [
+      if (l.elementIds.isNotEmpty) remove(s, l.elementIds),
+      RemoveLayer(layerId),
+    ]);
+  }
+
+  /// Ids with those that have a selected ancestor removed, in the order given.
+  static List<String> _topmost(Scene s, Iterable<String> ids) {
+    final set = ids.toSet();
+    final out = <String>[];
+    for (final id in ids) {
+      var cur = s.placementOf(id);
+      var covered = false;
+      while (cur != null && !cur.isLayer) {
+        if (set.contains(cur.containerId)) {
+          covered = true;
+          break;
+        }
+        cur = s.placementOf(cur.containerId);
+      }
+      if (!covered && !out.contains(id)) out.add(id);
+    }
+    return out;
+  }
+}
+
+class _Step {
+  _Step(this.label, this.undo, this.redo) : bytes = undo.approxBytes + redo.approxBytes;
+  final String label;
+  final Operation undo, redo;
+  final int bytes;
+}
+
+/// Holds the current scene and its undo/redo history. Every change goes through [apply].
+///
+/// A drag or a stroke is one undo step: open a [begin] transaction, apply the intermediate operations (or none), and
+/// [end]; [rollback] abandons it and restores the starting scene without leaving a history entry.
+/// History is bounded by entry count and by the approximate bytes the operations retain.
+class SketchEditor {
+  SketchEditor(this._scene, {this.maxSteps = 500, this.maxBytes = 128 * 1024 * 1024});
+
+  final int maxSteps, maxBytes;
+  Scene _scene;
+  final List<_Step> _undo = [], _redo = [];
+  int _bytes = 0;
+  int _depth = 0;
+  final List<Operation> _txUndo = [], _txRedo = [];
+  String _txLabel = '';
+  Scene? _txStart;
+
+  Scene get scene => _scene;
+  bool get inTransaction => _depth > 0;
+  bool get canUndo => _undo.isNotEmpty && _depth == 0;
+  bool get canRedo => _redo.isNotEmpty && _depth == 0;
+  String? get undoLabel => _undo.isEmpty ? null : _undo.last.label;
+  String? get redoLabel => _redo.isEmpty ? null : _redo.last.label;
+  int get undoDepth => _undo.length;
+  int get historyBytes => _bytes;
+
+  /// Applies [op]. Throws [OperationRejected] (scene unchanged, an open transaction stays open).
+  void apply(Operation op) {
+    final r = op.apply(_scene);
+    _scene = r.scene;
+    if (_depth > 0) {
+      _txUndo.add(r.inverse);
+      _txRedo.add(op);
+    } else {
+      _push(_Step(op.label, r.inverse, op));
+    }
+  }
+
+  void _push(_Step s) {
+    _undo.add(s);
+    _bytes += s.bytes;
+    for (final r in _redo) {
+      _bytes -= r.bytes;
+    }
+    _redo.clear();
+    while (_undo.length > 1 && (_undo.length > maxSteps || _bytes > maxBytes)) {
+      _bytes -= _undo.removeAt(0).bytes;
+    }
+  }
+
+  void begin(String label) {
+    if (_depth == 0) {
+      _txUndo.clear();
+      _txRedo.clear();
+      _txLabel = label;
+      _txStart = _scene;
+    }
+    _depth++;
+  }
+
+  void end() {
+    if (_depth == 0) throw StateError('no transaction is open');
+    _depth--;
+    if (_depth == 0 && _txRedo.isNotEmpty) {
+      _push(_Step(_txLabel, Batch(_txLabel, _txUndo.reversed.toList()), Batch(_txLabel, List.of(_txRedo))));
+    }
+    if (_depth == 0) _txStart = null;
+  }
+
+  /// Abandons the open transaction: the scene returns to its state at [begin], and no history entry is made.
+  void rollback() {
+    if (_depth == 0) return;
+    _scene = _txStart ?? _scene;
+    _depth = 0;
+    _txUndo.clear();
+    _txRedo.clear();
+    _txStart = null;
+  }
+
+  /// Runs [body] as one undo step; on error everything it applied is rolled back and the error rethrown.
+  T transaction<T>(String label, T Function() body) {
+    final nested = _depth > 0;
+    final before = _scene;
+    final u = _txUndo.length, r = _txRedo.length;
+    begin(label);
+    try {
+      final v = body();
+      end();
+      return v;
+    } catch (_) {
+      _scene = before;
+      if (nested) {
+        _txUndo.length = u;
+        _txRedo.length = r;
+        _depth--;
+      } else {
+        _depth = 0;
+        _txUndo.clear();
+        _txRedo.clear();
+        _txStart = null;
+      }
+      rethrow;
+    }
+  }
+
+  bool undo() {
+    if (!canUndo) return false;
+    final s = _undo.removeLast();
+    _scene = s.undo.apply(_scene).scene;
+    _redo.add(s);
+    return true;
+  }
+
+  bool redo() {
+    if (!canRedo) return false;
+    final s = _redo.removeLast();
+    _scene = s.redo.apply(_scene).scene;
+    _undo.add(s);
+    return true;
+  }
+
+  /// Replaces the scene (after loading) and clears history.
+  void reset(Scene scene) {
+    _scene = scene;
+    _undo.clear();
+    _redo.clear();
+    _bytes = 0;
+    _depth = 0;
+    _txUndo.clear();
+    _txRedo.clear();
+    _txStart = null;
+  }
+}
+
+/// Convenience used by tests and editors: the document-space position of a local point of an element.
+(double, double) toDocument(Scene s, String id, double lx, double ly) => s.documentAffine(id).apply(lx, ly);

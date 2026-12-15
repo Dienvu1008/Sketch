@@ -1,0 +1,7 @@
+index_bench 2026-12-15T09:35:59.059446  windows "Windows 11 Pro" 10.0 (Build 26300)  cpus=12
+viewport 1000x700 doc units; hit radius 6; eraser sweep 30 units radius 8; strokes ~100 samples
+ strokes   gen ms  grid build ms |  cull lin us  cull grid us |  hit lin us  hit grid us |  erase lin us erase grid us
+    1000        9              0 |          6.4          33.2 |         4.2         11.9 |          28.5          41.4
+    5000       36              3 |         44.6         130.7 |        15.2         17.0 |          66.7          24.8
+   10000      107              9 |         86.3         125.1 |        36.7         25.3 |         113.7          34.3
+   30000      329             23 |        252.1         136.8 |        97.3         30.4 |         266.7          48.9

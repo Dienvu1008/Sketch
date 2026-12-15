@@ -1,0 +1,657 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'brush.dart';
+import 'document.dart';
+import 'geometry.dart';
+import 'model.dart';
+import 'samples.dart';
+import 'validate.dart';
+
+/// Decoding failed. [problems] says where and why; nothing was repaired or dropped silently.
+class SketchFormatException implements Exception {
+  SketchFormatException(this.problems);
+  SketchFormatException.single(String path, String code, String message) : problems = [Diagnostic(Severity.error, path, code, message)];
+  final List<Diagnostic> problems;
+
+  @override
+  String toString() => 'SketchFormatException: ${problems.take(5).join('; ')}${problems.length > 5 ? ' (+${problems.length - 5} more)' : ''}';
+}
+
+/// The data was written by a newer format version than this build understands. The host must show it as unreadable
+/// and must never save over it.
+class UnsupportedFormatVersion implements Exception {
+  UnsupportedFormatVersion(this.found, this.supported);
+  final int found, supported;
+
+  @override
+  String toString() => 'UnsupportedFormatVersion: data is version $found, this build reads up to $supported';
+}
+
+/// Upgrades a decoded JSON object from version N to N+1. Registered by version number.
+typedef Migration = Map<String, Object?> Function(Map<String, Object?> json);
+
+/// How ink samples are written into an element's JSON, and read back. The default is inline arrays; the binary
+/// container swaps in a reference to a sample block.
+abstract interface class InkSink {
+  Object? encode(InkStrokeElement e);
+}
+
+abstract interface class InkSource {
+  InkData decode(Map<String, Object?> ink, String path);
+}
+
+class _InlineInk implements InkSink, InkSource {
+  const _InlineInk();
+
+  @override
+  Object? encode(InkStrokeElement e) {
+    final d = e.ink;
+    return {
+      'count': d.length,
+      'samples': [
+        for (var i = 0; i < d.length; i++) [d.x[i], d.y[i], d.t[i], d.pressureAt(i), _o(d.tilt, i), _o(d.azimuth, i)]
+      ],
+    };
+  }
+
+  static double? _o(Float64List? c, int i) {
+    if (c == null) return null;
+    final v = c[i];
+    return v.isNaN ? null : v;
+  }
+
+  @override
+  InkData decode(Map<String, Object?> ink, String path) {
+    final raw = ink['samples'];
+    if (raw is! List<Object?>) throw SketchFormatException.single('$path.samples', 'wrong-type', 'expected an array');
+    final n = raw.length;
+    final x = Float64List(n), y = Float64List(n);
+    final t = Int64List(n);
+    Float64List? p, tl, az;
+    for (var i = 0; i < n; i++) {
+      final s = raw[i];
+      if (s is! List<Object?> || s.length != 6) throw SketchFormatException.single('$path.samples[$i]', 'wrong-shape', 'a sample is [x, y, t, pressure, tilt, azimuth]');
+      double req(int k, String name) {
+        final v = s[k];
+        if (v is num && v.toDouble().isFinite) return v.toDouble();
+        throw SketchFormatException.single('$path.samples[$i][$k]', 'bad-number', '$name must be a finite number');
+      }
+
+      x[i] = req(0, 'x');
+      y[i] = req(1, 'y');
+      final tv = s[2];
+      if (tv is! int) throw SketchFormatException.single('$path.samples[$i][2]', 'bad-number', 't must be an integer');
+      t[i] = tv;
+      Float64List col(Float64List? c, int k, String name) {
+        final v = s[k];
+        if (v == null) {
+          if (c != null) c[i] = double.nan;
+          return c ?? Float64List(0);
+        }
+        if (v is! num || !v.toDouble().isFinite) throw SketchFormatException.single('$path.samples[$i][$k]', 'bad-number', '$name must be a finite number or null');
+        final cc = c ?? (Float64List(n)..fillRange(0, n, double.nan));
+        cc[i] = v.toDouble();
+        return cc;
+      }
+
+      if (s[3] != null || p != null) p = col(p, 3, 'pressure');
+      if (s[4] != null || tl != null) tl = col(tl, 4, 'tilt');
+      if (s[5] != null || az != null) az = col(az, 5, 'azimuth');
+    }
+    if (ink['count'] != null && ink['count'] != n) throw SketchFormatException.single('$path.count', 'count-mismatch', 'count ${ink['count']} but ${raw.length} samples');
+    return InkData.fromColumns(x: x, y: y, t: t, pressure: p, tilt: tl, azimuth: az);
+  }
+}
+
+const _inline = _InlineInk();
+
+// ---------------------------------------------------------------------------------------------------------------
+
+class _R {
+  _R(this.m, this.path, this.problems);
+  final Map<String, Object?> m;
+  final String path;
+  final List<Diagnostic> problems;
+  final Set<String> used = {};
+
+  void _bad(String k, String code, String msg) => problems.add(Diagnostic(Severity.error, '$path.$k', code, msg));
+
+  Object? raw(String k) {
+    used.add(k);
+    return m[k];
+  }
+
+  String str(String k, {String? def}) {
+    final v = raw(k);
+    if (v is String) return v;
+    if (v == null && def != null) return def;
+    _bad(k, v == null ? 'missing' : 'wrong-type', v == null ? 'required string' : 'expected a string');
+    return def ?? '';
+  }
+
+  String? optStr(String k) {
+    final v = raw(k);
+    if (v == null) return null;
+    if (v is String) return v;
+    _bad(k, 'wrong-type', 'expected a string');
+    return null;
+  }
+
+  double dbl(String k, {double? def}) {
+    final v = raw(k);
+    if (v is num && v.toDouble().isFinite) return v.toDouble();
+    if (v == null && def != null) return def;
+    _bad(k, v == null ? 'missing' : 'wrong-type', 'expected a finite number');
+    return def ?? 0;
+  }
+
+  double? optDbl(String k) {
+    final v = raw(k);
+    if (v == null) return null;
+    if (v is num && v.toDouble().isFinite) return v.toDouble();
+    _bad(k, 'wrong-type', 'expected a finite number or null');
+    return null;
+  }
+
+  int integer(String k, {int? def}) {
+    final v = raw(k);
+    if (v is int) return v;
+    if (v == null && def != null) return def;
+    _bad(k, v == null ? 'missing' : 'wrong-type', 'expected an integer');
+    return def ?? 0;
+  }
+
+  int? optInt(String k) {
+    final v = raw(k);
+    if (v == null) return null;
+    if (v is int) return v;
+    _bad(k, 'wrong-type', 'expected an integer or null');
+    return null;
+  }
+
+  bool boolean(String k, {bool def = false}) {
+    final v = raw(k);
+    if (v is bool) return v;
+    if (v == null) return def;
+    _bad(k, 'wrong-type', 'expected a boolean');
+    return def;
+  }
+
+  T enumOf<T extends Enum>(String k, List<T> values, T def) {
+    final v = raw(k);
+    if (v == null) return def;
+    for (final e in values) {
+      if (e.name == v) return e;
+    }
+    _bad(k, 'unknown-value', 'unknown value "$v"; expected one of ${values.map((e) => e.name).join(', ')}');
+    return def;
+  }
+
+  List<Object?> list(String k, {bool required = true}) {
+    final v = raw(k);
+    if (v is List<Object?>) return v;
+    if (v != null || required) _bad(k, v == null ? 'missing' : 'wrong-type', 'expected an array');
+    return const [];
+  }
+
+  Map<String, Object?>? obj(String k, {bool required = false}) {
+    final v = raw(k);
+    if (v is Map<String, Object?>) return v;
+    if (v != null || required) _bad(k, v == null ? 'missing' : 'wrong-type', 'expected an object');
+    return null;
+  }
+
+  Map<String, Object?> rest() => {for (final e in m.entries) if (!used.contains(e.key)) e.key: e.value};
+}
+
+Object? _num(double v) => v; // doubles stay doubles (Dart prints the shortest text that parses back exactly)
+
+Map<String, Object?> _elementJson(Element e, InkSink ink) {
+  final m = <String, Object?>{
+    'id': e.id,
+    'type': e.type,
+    'frame': [e.frame.x, e.frame.y, e.frame.rotation],
+    'locked': e.locked,
+  };
+  if (e.name != null) m['name'] = e.name;
+  if (e.refs.isNotEmpty) m['refs'] = [for (final r in e.refs) {'type': r.type, 'id': r.id}];
+  switch (e) {
+    case InkStrokeElement():
+      m['ink'] = ink.encode(e);
+      m['brush'] = e.brush.toJson();
+      m['color'] = e.color;
+      m['opacity'] = _num(e.opacity);
+      m['scale'] = [e.scaleX, e.scaleY];
+      m['input'] = e.inputKind.name;
+    case ShapeElement():
+      m['kind'] = e.kind.name;
+      if (e.usesPoints) {
+        m['points'] = e.points;
+      } else {
+        m['size'] = [e.width, e.height];
+      }
+      m['cornerRadius'] = e.cornerRadius;
+      m['fill'] = e.fill;
+      m['stroke'] = e.stroke;
+      m['strokeWidth'] = e.strokeWidth;
+      m['opacity'] = e.opacity;
+    case TextElement():
+      m['text'] = e.text;
+      m['font'] = e.fontFamily;
+      m['fontSize'] = e.fontSize;
+      m['color'] = e.color;
+      m['align'] = e.align.name;
+      m['size'] = [e.width, e.height];
+      m['background'] = e.background;
+      m['bold'] = e.bold;
+      m['italic'] = e.italic;
+      m['opacity'] = e.opacity;
+    case StickyNoteElement():
+      m['text'] = e.text;
+      m['title'] = e.title;
+      m['color'] = e.color;
+      m['textColor'] = e.textColor;
+      m['size'] = [e.width, e.height];
+      m['fontSize'] = e.fontSize;
+      m['tags'] = e.tags;
+    case ImageElement():
+      m['asset'] = {
+        'id': e.asset.id,
+        'mime': e.asset.mimeType,
+        'pixelSize': [e.asset.pixelWidth, e.asset.pixelHeight],
+        if (e.asset.sha256 != null) 'sha256': e.asset.sha256,
+      };
+      m['size'] = [e.width, e.height];
+      m['crop'] = e.crop == null ? null : [e.crop!.left, e.crop!.top, e.crop!.right, e.crop!.bottom];
+      m['opacity'] = e.opacity;
+    case FrameElement():
+      m['title'] = e.title;
+      m['size'] = [e.width, e.height];
+      m['background'] = e.background;
+      m['borderColor'] = e.borderColor;
+    case GroupElement():
+      m['children'] = e.childIds;
+  }
+  for (final x in e.extra.entries) {
+    m.putIfAbsent(x.key, () => x.value);
+  }
+  return m;
+}
+
+/// Everything except the samples: the document structure as a JSON-compatible map with a fixed member order.
+/// [ink] decides how stroke samples appear.
+Map<String, Object?> documentToJson(SketchDocument d, {InkSink ink = _inline}) {
+  final scene = d.scene;
+  final order = <String>[];
+  void visit(String id) {
+    order.add(id);
+    final e = scene.elements[id];
+    if (e is GroupElement) {
+      for (final c in e.childIds) {
+        visit(c);
+      }
+    }
+  }
+
+  for (final l in scene.layers) {
+    for (final id in l.elementIds) {
+      visit(id);
+    }
+  }
+  // Unreachable elements (invalid scene) are still written, in id order, so nothing is lost silently.
+  final listed = order.toSet();
+  for (final id in (scene.elements.keys.where((k) => !listed.contains(k)).toList()..sort())) {
+    order.add(id);
+  }
+  final m = <String, Object?>{
+    'format': 'sketch',
+    'formatVersion': SketchDocument.currentFormatVersion,
+    'id': d.id,
+    'title': d.title,
+    'description': d.description,
+    'createdAt': d.createdAt.toUtc().toIso8601String(),
+    'updatedAt': d.updatedAt.toUtc().toIso8601String(),
+    'settings': {'background': d.settings.background.name, 'backgroundColor': d.settings.backgroundColor, 'gridSize': d.settings.gridSize},
+    'metadata': d.metadata,
+    'layers': [
+      for (final l in scene.layers)
+        {
+          'id': l.id,
+          'name': l.name,
+          'visible': l.visible,
+          'locked': l.locked,
+          'opacity': l.opacity,
+          'elements': l.elementIds,
+          for (final x in l.extra.entries) x.key: x.value,
+        }
+    ],
+    'elements': [for (final id in order) _elementJson(scene.elements[id]!, ink)],
+  };
+  for (final x in d.extra.entries) {
+    m.putIfAbsent(x.key, () => x.value);
+  }
+  return m;
+}
+
+/// Canonical JSON text. Deterministic: member order is fixed, elements follow z-order, numbers use the shortest text
+/// that parses back to the identical double. Meant for debugging and interchange; see the binary container for storage.
+String encodeDocumentJson(SketchDocument d, {bool pretty = false}) {
+  final json = documentToJson(d);
+  return pretty ? const JsonEncoder.withIndent('  ').convert(json) : jsonEncode(json);
+}
+
+/// Decodes and validates. Throws [UnsupportedFormatVersion] for newer data and [SketchFormatException] for malformed
+/// or invalid data (all problems, not just the first).
+SketchDocument decodeDocumentJson(String text, {Map<int, Migration> migrations = const {}, SceneLimits limits = const SceneLimits()}) {
+  final Object? root;
+  try {
+    root = jsonDecode(text);
+  } on FormatException catch (e) {
+    throw SketchFormatException.single(r'$', 'bad-json', e.message);
+  }
+  if (root is! Map<String, Object?>) throw SketchFormatException.single(r'$', 'wrong-type', 'expected a JSON object');
+  return documentFromJson(root, migrations: migrations, limits: limits);
+}
+
+SketchDocument documentFromJson(Map<String, Object?> root, {Map<int, Migration> migrations = const {}, SceneLimits limits = const SceneLimits(), InkSource ink = _inline}) {
+  var json = root;
+  final v = json['formatVersion'];
+  if (json['format'] != 'sketch') throw SketchFormatException.single(r'$.format', 'not-sketch', 'not a sketch document');
+  if (v is! int) throw SketchFormatException.single(r'$.formatVersion', 'missing', 'formatVersion must be an integer');
+  if (v > SketchDocument.currentFormatVersion) throw UnsupportedFormatVersion(v, SketchDocument.currentFormatVersion);
+  var cur = v;
+  while (cur < SketchDocument.currentFormatVersion) {
+    final mig = migrations[cur];
+    if (mig == null) throw SketchFormatException.single(r'$.formatVersion', 'no-migration', 'no migration from version $cur');
+    json = mig(json);
+    cur++;
+  }
+
+  final problems = <Diagnostic>[];
+  final r = _R(json, r'$', problems);
+  r.str('format');
+  r.integer('formatVersion');
+  final id = r.str('id');
+  final title = r.str('title', def: '');
+  final description = r.str('description', def: '');
+  DateTime date(String k) {
+    final s = r.str(k);
+    final d = DateTime.tryParse(s);
+    if (d == null) {
+      problems.add(Diagnostic(Severity.error, '\$.$k', 'bad-date', 'not an ISO-8601 date: "$s"'));
+      return DateTime.fromMicrosecondsSinceEpoch(0, isUtc: true);
+    }
+    return d.toUtc();
+  }
+
+  final created = date('createdAt'), updated = date('updatedAt');
+  final sObj = r.obj('settings', required: true);
+  var settings = const CanvasSettings();
+  if (sObj != null) {
+    final sr = _R(sObj, r'$.settings', problems);
+    settings = CanvasSettings(
+      background: sr.enumOf('background', BackgroundKind.values, BackgroundKind.plain),
+      backgroundColor: sr.integer('backgroundColor', def: 0xFFFFFFFF),
+      gridSize: sr.dbl('gridSize', def: 32),
+    );
+  }
+  final metadata = r.obj('metadata') ?? const <String, Object?>{};
+
+  final layers = <Layer>[];
+  final layerList = r.list('layers');
+  for (var i = 0; i < layerList.length; i++) {
+    final lm = layerList[i];
+    if (lm is! Map<String, Object?>) {
+      problems.add(Diagnostic(Severity.error, '\$.layers[$i]', 'wrong-type', 'expected an object'));
+      continue;
+    }
+    final lr = _R(lm, '\$.layers[$i]', problems);
+    final ids = <String>[];
+    final raw = lr.list('elements');
+    for (var k = 0; k < raw.length; k++) {
+      if (raw[k] is String) {
+        ids.add(raw[k]! as String);
+      } else {
+        problems.add(Diagnostic(Severity.error, '\$.layers[$i].elements[$k]', 'wrong-type', 'expected an element id string'));
+      }
+    }
+    layers.add(Layer(
+      id: lr.str('id'),
+      name: lr.str('name', def: 'Layer'),
+      visible: lr.boolean('visible', def: true),
+      locked: lr.boolean('locked'),
+      opacity: lr.dbl('opacity', def: 1),
+      elementIds: ids,
+      extra: lr.rest(),
+    ));
+  }
+
+  final elements = <String, Element>{};
+  final elList = r.list('elements');
+  for (var i = 0; i < elList.length; i++) {
+    final em = elList[i];
+    if (em is! Map<String, Object?>) {
+      problems.add(Diagnostic(Severity.error, '\$.elements[$i]', 'wrong-type', 'expected an object'));
+      continue;
+    }
+    final e = _elementFromJson(em, '\$.elements[$i]', problems, ink);
+    if (e == null) continue;
+    if (elements.containsKey(e.id)) {
+      problems.add(Diagnostic(Severity.error, '\$.elements[$i].id', 'duplicate-id', 'element id ${e.id} appears twice'));
+      continue;
+    }
+    elements[e.id] = e;
+  }
+  final extra = r.rest();
+  if (problems.any((p) => p.isError)) throw SketchFormatException(problems);
+
+  final scene = Scene(layers: layers, elements: elements);
+  final diags = validateScene(scene, limits: limits);
+  if (diags.any((d) => d.isError)) throw SketchFormatException(diags);
+  return SketchDocument(id: id, title: title, description: description, createdAt: created, updatedAt: updated, settings: settings, scene: scene, metadata: metadata, extra: extra);
+}
+
+Element? _elementFromJson(Map<String, Object?> m, String path, List<Diagnostic> problems, InkSource ink) {
+  final r = _R(m, path, problems);
+  final type = r.str('type');
+  final id = r.str('id');
+  final fr = r.list('frame');
+  var frame = Frame.origin;
+  if (fr.length == 3 && fr.every((v) => v is num && v.toDouble().isFinite)) {
+    frame = Frame((fr[0]! as num).toDouble(), (fr[1]! as num).toDouble(), (fr[2]! as num).toDouble());
+  } else {
+    problems.add(Diagnostic(Severity.error, '$path.frame', 'wrong-shape', 'frame is [x, y, rotation] with finite numbers'));
+  }
+  final locked = r.boolean('locked');
+  final name = r.optStr('name');
+  final refs = <ResourceRef>[];
+  for (final x in r.list('refs', required: false)) {
+    if (x is Map<String, Object?> && x['type'] is String && x['id'] is String) {
+      refs.add(ResourceRef(x['type']! as String, x['id']! as String));
+    } else {
+      problems.add(Diagnostic(Severity.error, '$path.refs', 'wrong-shape', 'a reference is {type, id}'));
+    }
+  }
+
+  (double, double) size() {
+    final s = r.list('size');
+    if (s.length == 2 && s.every((v) => v is num && v.toDouble().isFinite)) return ((s[0]! as num).toDouble(), (s[1]! as num).toDouble());
+    problems.add(Diagnostic(Severity.error, '$path.size', 'wrong-shape', 'size is [width, height] with finite numbers'));
+    return (1, 1);
+  }
+
+  final Element result;
+  switch (type) {
+    case 'ink':
+      final inkJson = r.obj('ink', required: true);
+      InkData data = InkData.fromSamples(const []);
+      if (inkJson != null) {
+        try {
+          data = ink.decode(inkJson, '$path.ink');
+        } on SketchFormatException catch (e) {
+          problems.addAll(e.problems);
+        } on ArgumentError catch (e) {
+          problems.add(Diagnostic(Severity.error, '$path.ink', 'bad-samples', '${e.message}'));
+        }
+      }
+      final bj = r.obj('brush', required: true);
+      var brush = const BrushConfig();
+      if (bj != null) {
+        try {
+          brush = BrushConfig.fromJson(bj);
+        } catch (e) {
+          problems.add(Diagnostic(Severity.error, '$path.brush', 'bad-brush', 'invalid brush configuration: $e'));
+        }
+      }
+      final sc = r.list('scale');
+      var sx = 1.0, sy = 1.0;
+      if (sc.length == 2 && sc.every((v) => v is num && v.toDouble().isFinite)) {
+        sx = (sc[0]! as num).toDouble();
+        sy = (sc[1]! as num).toDouble();
+      } else {
+        problems.add(Diagnostic(Severity.error, '$path.scale', 'wrong-shape', 'scale is [x, y]'));
+      }
+      result = InkStrokeElement(
+        id: id,
+        ink: data,
+        brush: brush,
+        color: r.integer('color'),
+        opacity: r.dbl('opacity', def: 1),
+        scaleX: sx,
+        scaleY: sy,
+        inputKind: r.enumOf('input', InputKind.values, InputKind.unknown),
+        frame: frame,
+        locked: locked,
+        name: name,
+        refs: refs,
+        extra: const {},
+      );
+    case 'shape':
+      final kind = r.enumOf('kind', ShapeKind.values, ShapeKind.rectangle);
+      final uses = kind == ShapeKind.polygon || kind == ShapeKind.line || kind == ShapeKind.arrow || kind == ShapeKind.freeform;
+      var w = 100.0, h = 100.0;
+      var pts = <double>[];
+      if (uses) {
+        final raw = r.list('points');
+        for (var i = 0; i < raw.length; i++) {
+          final v = raw[i];
+          if (v is num && v.toDouble().isFinite) {
+            pts.add(v.toDouble());
+          } else {
+            problems.add(Diagnostic(Severity.error, '$path.points[$i]', 'bad-number', 'expected a finite number'));
+            pts = [];
+            break;
+          }
+        }
+      } else {
+        (w, h) = size();
+      }
+      result = ShapeElement(
+        id: id,
+        kind: kind,
+        width: w,
+        height: h,
+        cornerRadius: r.dbl('cornerRadius', def: 12),
+        points: pts,
+        fill: r.optInt('fill'),
+        stroke: r.optInt('stroke'),
+        strokeWidth: r.dbl('strokeWidth', def: 2),
+        opacity: r.dbl('opacity', def: 1),
+        frame: frame,
+        locked: locked,
+        name: name,
+        refs: refs,
+      );
+    case 'text':
+      final (w, h) = size();
+      result = TextElement(
+        id: id,
+        text: r.str('text'),
+        fontFamily: r.str('font', def: 'default'),
+        fontSize: r.dbl('fontSize', def: 20),
+        color: r.integer('color'),
+        align: r.enumOf('align', TextAlignment.values, TextAlignment.start),
+        width: w,
+        height: h,
+        background: r.optInt('background'),
+        bold: r.boolean('bold'),
+        italic: r.boolean('italic'),
+        opacity: r.dbl('opacity', def: 1),
+        frame: frame,
+        locked: locked,
+        name: name,
+        refs: refs,
+      );
+    case 'sticky':
+      final (w, h) = size();
+      final tags = <String>[];
+      for (final t in r.list('tags', required: false)) {
+        if (t is String) {
+          tags.add(t);
+        } else {
+          problems.add(Diagnostic(Severity.error, '$path.tags', 'wrong-type', 'tags are strings'));
+        }
+      }
+      result = StickyNoteElement(
+        id: id,
+        text: r.str('text'),
+        title: r.optStr('title'),
+        color: r.integer('color'),
+        textColor: r.integer('textColor'),
+        width: w,
+        height: h,
+        fontSize: r.dbl('fontSize', def: 16),
+        tags: tags,
+        frame: frame,
+        locked: locked,
+        name: name,
+        refs: refs,
+      );
+    case 'image':
+      final (w, h) = size();
+      final a = r.obj('asset', required: true);
+      var asset = const AssetRef('', '', 0, 0);
+      if (a != null) {
+        final ar = _R(a, '$path.asset', problems);
+        final ps = ar.list('pixelSize');
+        asset = AssetRef(ar.str('id'), ar.str('mime'), ps.isNotEmpty && ps[0] is int ? ps[0]! as int : 0, ps.length > 1 && ps[1] is int ? ps[1]! as int : 0, sha256: ar.optStr('sha256'));
+      }
+      Rect? crop;
+      final c = r.raw('crop');
+      if (c is List<Object?> && c.length == 4 && c.every((v) => v is num)) {
+        crop = Rect((c[0]! as num).toDouble(), (c[1]! as num).toDouble(), (c[2]! as num).toDouble(), (c[3]! as num).toDouble());
+      } else if (c != null) {
+        problems.add(Diagnostic(Severity.error, '$path.crop', 'wrong-shape', 'crop is [left, top, right, bottom] or null'));
+      }
+      result = ImageElement(id: id, asset: asset, width: w, height: h, crop: crop, opacity: r.dbl('opacity', def: 1), frame: frame, locked: locked, name: name, refs: refs);
+    case 'frame':
+      final (w, h) = size();
+      result = FrameElement(id: id, title: r.str('title', def: ''), width: w, height: h, background: r.optInt('background'), borderColor: r.integer('borderColor', def: 0xFF8A8A8A), frame: frame, locked: locked, name: name, refs: refs);
+    case 'group':
+      final ids = <String>[];
+      for (final c in r.list('children')) {
+        if (c is String) {
+          ids.add(c);
+        } else {
+          problems.add(Diagnostic(Severity.error, '$path.children', 'wrong-type', 'children are element id strings'));
+        }
+      }
+      result = GroupElement(id: id, childIds: ids, frame: frame, locked: locked, name: name, refs: refs);
+    default:
+      problems.add(Diagnostic(Severity.error, '$path.type', 'unknown-type', 'unknown element type "$type"'));
+      return null;
+  }
+  // Keep unknown members so a newer revision's additions survive a round trip.
+  final extra = r.rest();
+  if (extra.isEmpty) return result;
+  return switch (result) {
+    InkStrokeElement() => InkStrokeElement(id: result.id, ink: result.ink, brush: result.brush, color: result.color, opacity: result.opacity, scaleX: result.scaleX, scaleY: result.scaleY, inputKind: result.inputKind, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
+    ShapeElement() => ShapeElement(id: result.id, kind: result.kind, width: result.width, height: result.height, cornerRadius: result.cornerRadius, points: result.points, fill: result.fill, stroke: result.stroke, strokeWidth: result.strokeWidth, opacity: result.opacity, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
+    TextElement() => TextElement(id: result.id, text: result.text, fontFamily: result.fontFamily, fontSize: result.fontSize, color: result.color, align: result.align, width: result.width, height: result.height, background: result.background, bold: result.bold, italic: result.italic, opacity: result.opacity, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
+    StickyNoteElement() => StickyNoteElement(id: result.id, text: result.text, title: result.title, color: result.color, textColor: result.textColor, width: result.width, height: result.height, fontSize: result.fontSize, tags: result.tags, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
+    ImageElement() => ImageElement(id: result.id, asset: result.asset, width: result.width, height: result.height, crop: result.crop, opacity: result.opacity, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
+    FrameElement() => FrameElement(id: result.id, title: result.title, width: result.width, height: result.height, background: result.background, borderColor: result.borderColor, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
+    GroupElement() => GroupElement(id: result.id, childIds: result.childIds, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
+  };
+}
