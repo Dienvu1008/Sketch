@@ -2,6 +2,7 @@ import 'geometry.dart';
 import 'model.dart';
 import 'outline.dart';
 import 'render.dart';
+import 'text.dart';
 
 String _n(double v, [int digits = 3]) {
   final s = v.toStringAsFixed(digits);
@@ -27,7 +28,10 @@ class SvgExport {
 }
 
 class _SvgSink implements RenderSink {
-  _SvgSink(this.resolver, this.warnings);
+  _SvgSink(this.resolver, this.warnings, this.layouter);
+  final TextLayouter layouter;
+  var _clipId = 0;
+  var _textCount = 0;
   final AssetUriResolver? resolver;
   final List<String> warnings;
   final sb = StringBuffer();
@@ -65,22 +69,27 @@ class _SvgSink implements RenderSink {
   void drawText(TextRun r) {
     if (r.text.isEmpty) return;
     if (r.fontFamily != 'default') _fonts.add(r.fontFamily);
-    final anchor = switch (r.align) { TextAlignment.start => 'start', TextAlignment.center => 'middle', TextAlignment.end => 'end' };
-    final x = switch (r.align) { TextAlignment.start => r.dx, TextAlignment.center => r.dx + r.width / 2, TextAlignment.end => r.dx + r.width };
-    final lines = r.text.split('\n');
-    sb.write('<text x="${_n(x)}" y="${_n(r.dy + r.fontSize)}" font-size="${_n(r.fontSize)}" text-anchor="$anchor" fill="${_hex(r.color)}"');
-    if (r.fontFamily != 'default') sb.write(' font-family="${_esc(r.fontFamily)}"');
+    // Line breaks and positions come from the layouter, so a Flutter host that passes its own layouter gets the same
+    // lines as its PNG. Each line is placed explicitly; the viewer only draws glyphs.
+    _textCount++;
+    final layout = layouter.layout(r.text, r.style, r.innerWidth);
+    final clip = 'c${_clipId++}';
+    sb.write('<clipPath id="$clip"><rect x="${_n(r.dx)}" y="${_n(r.dy)}" width="${_n(r.width)}" height="${_n(r.height)}"/></clipPath>');
+    sb.write('<text clip-path="url(#$clip)" font-size="${_n(r.fontSize)}" fill="${_hex(r.color)}" xml:space="preserve"');
+    if (r.fontFamily != 'default') sb.write(' font-family="${_esc([r.fontFamily, ...r.fallbacks].join(', '))}"');
     if (r.bold) sb.write(' font-weight="bold"');
     if (r.italic) sb.write(' font-style="italic"');
     final o = _a(r.color) * r.alpha;
     if (o < 1) sb.write(' fill-opacity="${_n(o)}"');
     sb.write('>');
-    for (var i = 0; i < lines.length; i++) {
-      sb.write('<tspan x="${_n(x)}" dy="${i == 0 ? 0 : _n(r.fontSize * 1.2)}">${_esc(lines[i])}</tspan>');
+    for (final line in layout.lines) {
+      sb.write('<tspan x="${_n(r.dx + r.padding + line.left)}" y="${_n(r.dy + r.padding + line.baseline)}">${_esc(line.text)}</tspan>');
     }
     sb.write('</text>');
+    if (layout.overflows(r.height - 2 * r.padding)) {
+      warnings.add('text "${r.text.length > 24 ? '${r.text.substring(0, 24)}...' : r.text}" does not fit its box and is clipped');
+    }
   }
-
   @override
   void drawImage(ImageRun r) {
     final uri = resolver?.call(r.asset);
@@ -106,18 +115,22 @@ SvgExport exportSvg(
   double padding = 16,
   int? background,
   AssetUriResolver? assets,
+  TextLayouter layouter = const EstimateTextLayouter(),
   RenderOptions options = const RenderOptions(),
 }) {
   final b = region ?? scene.contentBounds ?? const Rect(0, 0, 100, 100);
   final r = region == null ? b.inflate(padding) : b;
   final warnings = <String>[];
-  final sink = _SvgSink(assets, warnings);
+  final sink = _SvgSink(assets, warnings, layouter);
   sink.sb.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="${_n(r.left)} ${_n(r.top)} ${_n(r.width)} ${_n(r.height)}" width="${_n(r.width)}" height="${_n(r.height)}">');
   if (background != null) {
     sink.sb.write('<rect x="${_n(r.left)}" y="${_n(r.top)}" width="${_n(r.width)}" height="${_n(r.height)}" fill="${_hex(background)}" fill-opacity="${_n(_a(background))}"/>');
   }
   walkScene(scene, sink, options: RenderOptions(viewRect: r, lodTolerance: options.lodTolerance, includeHiddenLayers: options.includeHiddenLayers));
   sink.sb.write('</svg>');
+  if (sink._textCount > 0 && layouter.id == 'estimate') {
+    warnings.add('text line breaks were estimated without font metrics (no layouter from the renderer was given); they may differ from the PNG');
+  }
   if (sink._fonts.isNotEmpty) {
     warnings.add('fonts are referenced by name and not embedded: ${(sink._fonts.toList()..sort()).join(', ')}');
   }

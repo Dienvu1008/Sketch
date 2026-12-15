@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'bench.dart';
 import 'editor_page.dart';
 import 'proxy_bench.dart';
+import 's4_bench.dart';
 import 'sketch_page.dart';
 
 // Run the benchmark unattended (profile build):
@@ -22,7 +23,13 @@ class ExampleApp extends StatelessWidget {
       title: 'Sketch engine example',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
-      home: _auto == 'bench' ? (_suite == 'proxy' ? ProxyBenchPage(auto: true, outPath: _out.isEmpty ? null : _out) : BenchPage(auto: true, outPath: _out.isEmpty ? null : _out, suite: _suite)) : const _Home(),
+      home: _auto == 'bench'
+          ? switch (_suite) {
+              'proxy' => ProxyBenchPage(auto: true, outPath: _out.isEmpty ? null : _out),
+              's4' => S4BenchPage(auto: true, outPath: _out.isEmpty ? null : _out),
+              _ => BenchPage(auto: true, outPath: _out.isEmpty ? null : _out, suite: _suite),
+            }
+          : const _Home(),
     );
   }
 }

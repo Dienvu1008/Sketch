@@ -7,5 +7,7 @@ export 'src/editor/sketch_canvas.dart';
 export 'src/export.dart';
 export 'src/flutter_sink.dart';
 export 'src/gesture_proxy.dart';
+export 'src/layered_cache.dart';
 export 'src/pointer_adapter.dart';
 export 'src/scene_painter.dart';
+export 'src/text_layout.dart';

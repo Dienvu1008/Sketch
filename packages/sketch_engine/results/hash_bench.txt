@@ -1,0 +1,4 @@
+hash_bench 2026-12-15T14:23:52.498381 windows AOT
+1 MB: SHA-256 8.1 ms (124 MB/s), CRC-32 2.9 ms (342 MB/s)
+8 MB: SHA-256 63.8 ms (125 MB/s), CRC-32 23.2 ms (344 MB/s)
+32 MB: SHA-256 254.2 ms (126 MB/s), CRC-32 89.5 ms (358 MB/s)

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'geometry.dart';
+import 'text.dart';
 import 'model.dart';
 import 'outline.dart';
 
@@ -18,6 +19,9 @@ class TextRun {
     this.bold = false,
     this.italic = false,
     this.alpha = 1,
+    this.lineHeight = 1.25,
+    this.padding = 0,
+    this.fallbacks = const [],
   });
 
   final String text;
@@ -30,6 +34,18 @@ class TextRun {
   final TextAlignment align;
   final bool bold, italic;
   final double alpha;
+
+  /// Line box height as a multiple of [fontSize].
+  final double lineHeight;
+
+  /// Inset of the text area inside the box on every side.
+  final double padding;
+  final List<String> fallbacks;
+
+  TextStyleSpec get style => TextStyleSpec(fontFamily: fontFamily, fallbacks: fallbacks, fontSize: fontSize, weight: bold ? 700 : 400, italic: italic, lineHeight: lineHeight, align: align);
+
+  /// Width available for lines.
+  double get innerWidth => width - 2 * padding > 1 ? width - 2 * padding : 1;
 }
 
 class ImageRun {
@@ -57,7 +73,7 @@ abstract interface class RenderSink {
 }
 
 class RenderOptions {
-  const RenderOptions({this.viewRect, this.lodTolerance = 0, this.includeHiddenLayers = false, this.minElementExtent = 0});
+  const RenderOptions({this.viewRect, this.lodTolerance = 0, this.includeHiddenLayers = false, this.minElementExtent = 0, this.transformOf});
 
   /// Only elements whose document bounds overlap this rectangle are drawn (null: everything).
   final Rect? viewRect;
@@ -71,6 +87,10 @@ class RenderOptions {
   /// counted in [WalkStats.tiny]. It removes small marks entirely, so no policy in this package uses it; keep it 0 for
   /// anything a user can see. Off by default.
   final double minElementExtent;
+
+  /// A temporary document-space transform for a top-level element, applied while drawing only (for example the offset
+  /// of a selection being dragged). Null or a null result: drawn where it is. The scene is not modified.
+  final Affine? Function(String id)? transformOf;
 }
 
 class WalkStats {
@@ -85,7 +105,7 @@ WalkStats walkScene(Scene scene, RenderSink sink, {RenderOptions options = const
   for (final layer in scene.layers) {
     if (!layer.visible && !options.includeHiddenLayers) continue;
     for (final id in layer.elementIds) {
-      _walk(scene, scene.elements[id], Affine.identity, layer.opacity, sink, options, stats);
+      _walk(scene, scene.elements[id], options.transformOf?.call(id) ?? Affine.identity, layer.opacity, sink, options, stats);
     }
   }
   return stats;

@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/painting.dart' show FontStyle, FontWeight, TextAlign, TextDirection, TextPainter, TextSpan, TextStyle;
+import 'package:flutter/painting.dart' show TextPainter;
 import 'package:sketch_engine/sketch_engine.dart' as se;
+
+import 'text_layout.dart';
 
 /// Resolves an asset reference to a decoded image. The engine never holds image data; the host does.
 abstract interface class SketchImageResolver {
@@ -141,28 +143,11 @@ class FlutterRenderSink implements se.RenderSink {
   @override
   void drawText(se.TextRun r) {
     if (r.text.isEmpty) return;
-    final key = '${r.text}|${r.fontFamily}|${r.fontSize}|${r.color}|${r.align.name}|${r.bold}|${r.italic}|${r.width}|${r.alpha}';
-    var tp = _text[key];
-    if (tp == null) {
-      tp = TextPainter(
-        text: TextSpan(
-          text: r.text,
-          style: TextStyle(
-            fontFamily: r.fontFamily == 'default' ? null : r.fontFamily,
-            fontSize: r.fontSize,
-            color: _argb(r.color, r.alpha),
-            fontWeight: r.bold ? FontWeight.bold : FontWeight.normal,
-            fontStyle: r.italic ? FontStyle.italic : FontStyle.normal,
-          ),
-        ),
-        textAlign: switch (r.align) { se.TextAlignment.start => TextAlign.start, se.TextAlignment.center => TextAlign.center, se.TextAlignment.end => TextAlign.end },
-        textDirection: TextDirection.ltr,
-      )..layout(minWidth: r.width, maxWidth: r.width);
-      _text[key] = tp;
-    }
+    final key = '${r.text}|${r.style.cacheKey}|${r.color}|${r.innerWidth}|${r.alpha}';
+    final tp = _text[key] ??= buildTextPainter(r.text, r.style, r.innerWidth, color: r.color, alpha: r.alpha);
     canvas.save();
     canvas.clipRect(ui.Rect.fromLTWH(r.dx, r.dy, r.width, r.height));
-    tp.paint(canvas, ui.Offset(r.dx, r.dy));
+    tp.paint(canvas, ui.Offset(r.dx + r.padding, r.dy + r.padding));
     canvas.restore();
   }
 
@@ -183,7 +168,15 @@ class FlutterRenderSink implements se.RenderSink {
       return;
     }
     final c = r.crop;
-    final src = c == null ? ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()) : ui.Rect.fromLTRB(c.left * img.width, c.top * img.height, c.right * img.width, c.bottom * img.height);
-    canvas.drawImageRect(img, src, dst, ui.Paint()..color = ui.Color.fromRGBO(255, 255, 255, r.alpha)..filterQuality = ui.FilterQuality.medium);
+    final src = c == null
+        ? ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble())
+        : ui.Rect.fromLTRB(c.left * img.width, c.top * img.height, c.right * img.width, c.bottom * img.height);
+    canvas.drawImageRect(
+        img,
+        src,
+        dst,
+        ui.Paint()
+          ..color = ui.Color.fromRGBO(255, 255, 255, r.alpha)
+          ..filterQuality = ui.FilterQuality.medium);
   }
 }

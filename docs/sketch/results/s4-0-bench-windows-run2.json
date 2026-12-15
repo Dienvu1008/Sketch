@@ -1,0 +1,1659 @@
+{
+  "environment": {
+    "when": "2026-12-15T14:50:10.619835",
+    "os": "windows",
+    "osVersion": "\"Windows 10 Pro\" 10.0 (Build 26300)",
+    "cpus": 12,
+    "buildMode": "profile",
+    "devicePixelRatio": 1.0,
+    "logicalSize": [
+      1264.0,
+      625.0
+    ],
+    "displayRefreshHz": 75.0,
+    "scene": "mixedScene: 85 % strokes (30 % at half opacity), 8 % shapes, 4 % text, 3 % images (4 shared 256x256 bitmaps)"
+  },
+  "results": [
+    {
+      "scenario": "text layout: estimate versus Flutter on this platform's default font",
+      "cases": 72,
+      "identicalLineBreaks": 8,
+      "sameLineCount": 23,
+      "examplesOfDifferences": [
+        "w=90.0 size=12.0 estimate=4 lines, flutter=3 lines",
+        "w=90.0 size=16.0 estimate=5 lines, flutter=4 lines",
+        "w=90.0 size=24.0 estimate=8 lines, flutter=5 lines",
+        "w=140.0 size=12.0 estimate=2 lines, flutter=2 lines"
+      ],
+      "flutterLayoutMicrosPerTextElement": 60.6
+    },
+    {
+      "scenario": "layered capture n=200 (split at the end)",
+      "chunks": 1,
+      "maxChunkRecordMs": 0.62,
+      "maxChunkRasterMs": 3.46,
+      "totalMs": 4.11,
+      "imageMB": 12.1
+    },
+    {
+      "scenario": "pan n=200 vector",
+      "frames": 150,
+      "fps": 75.0,
+      "totalMs": {
+        "n": 149,
+        "avg": 4.56,
+        "p50": 4.49,
+        "p90": 5.34,
+        "p99": 6.74,
+        "max": 7.36
+      },
+      "rasterMs": {
+        "n": 149,
+        "avg": 2.82,
+        "p50": 2.74,
+        "p90": 3.26,
+        "p99": 4.16,
+        "max": 4.63
+      },
+      "buildMs": {
+        "n": 149,
+        "avg": 0.76,
+        "p50": 0.69,
+        "p90": 1.04,
+        "p99": 1.11,
+        "max": 1.14
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 0,
+      "framesFromVector": 150,
+      "n": 200,
+      "mode": "vector"
+    },
+    {
+      "scenario": "pan n=200 proxy",
+      "frames": 150,
+      "fps": 75.0,
+      "totalMs": {
+        "n": 149,
+        "avg": 1.52,
+        "p50": 1.48,
+        "p90": 2.22,
+        "p99": 2.65,
+        "max": 2.83
+      },
+      "rasterMs": {
+        "n": 149,
+        "avg": 0.51,
+        "p50": 0.51,
+        "p90": 0.58,
+        "p99": 0.64,
+        "max": 0.67
+      },
+      "buildMs": {
+        "n": 149,
+        "avg": 0.11,
+        "p50": 0.11,
+        "p90": 0.13,
+        "p99": 0.19,
+        "max": 0.2
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 150,
+      "framesFromVector": 0,
+      "n": 200,
+      "mode": "proxy"
+    },
+    {
+      "scenario": "pan n=200 layered",
+      "frames": 150,
+      "fps": 75.0,
+      "totalMs": {
+        "n": 149,
+        "avg": 1.54,
+        "p50": 1.41,
+        "p90": 2.34,
+        "p99": 2.65,
+        "max": 2.85
+      },
+      "rasterMs": {
+        "n": 149,
+        "avg": 0.52,
+        "p50": 0.51,
+        "p90": 0.59,
+        "p99": 0.73,
+        "max": 0.75
+      },
+      "buildMs": {
+        "n": 149,
+        "avg": 0.11,
+        "p50": 0.11,
+        "p90": 0.14,
+        "p99": 0.19,
+        "max": 0.2
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 150,
+      "framesFromVector": 0,
+      "n": 200,
+      "mode": "layered"
+    },
+    {
+      "scenario": "writing 12 strokes n=200 vector",
+      "frames": 504,
+      "fps": 70.7,
+      "totalMs": {
+        "n": 503,
+        "avg": 4.94,
+        "p50": 4.81,
+        "p90": 5.79,
+        "p99": 6.85,
+        "max": 7.51
+      },
+      "rasterMs": {
+        "n": 503,
+        "avg": 3.14,
+        "p50": 3.03,
+        "p90": 3.9,
+        "p99": 4.53,
+        "max": 5.07
+      },
+      "buildMs": {
+        "n": 503,
+        "avg": 0.88,
+        "p50": 0.8,
+        "p90": 1.12,
+        "p99": 1.23,
+        "max": 1.51
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 0,
+      "framesFromVector": 504,
+      "n": 200,
+      "mode": "vector",
+      "recaptures": 0,
+      "liveAtEnd": 12
+    },
+    {
+      "scenario": "writing 12 strokes n=200 proxy",
+      "frames": 505,
+      "fps": 70.9,
+      "totalMs": {
+        "n": 504,
+        "avg": 3.37,
+        "p50": 2.77,
+        "p90": 5.72,
+        "p99": 7.0,
+        "max": 7.83
+      },
+      "rasterMs": {
+        "n": 504,
+        "avg": 1.87,
+        "p50": 0.79,
+        "p90": 3.83,
+        "p99": 4.61,
+        "max": 5.21
+      },
+      "buildMs": {
+        "n": 504,
+        "avg": 0.5,
+        "p50": 0.2,
+        "p90": 1.07,
+        "p99": 1.37,
+        "max": 1.56
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 265,
+      "framesFromVector": 240,
+      "n": 200,
+      "mode": "proxy",
+      "recaptures": 12,
+      "liveAtEnd": 12
+    },
+    {
+      "scenario": "writing 12 strokes n=200 layered",
+      "frames": 504,
+      "fps": 70.8,
+      "totalMs": {
+        "n": 503,
+        "avg": 1.75,
+        "p50": 1.66,
+        "p90": 2.54,
+        "p99": 2.99,
+        "max": 3.23
+      },
+      "rasterMs": {
+        "n": 503,
+        "avg": 0.62,
+        "p50": 0.6,
+        "p90": 0.74,
+        "p99": 0.95,
+        "max": 1.11
+      },
+      "buildMs": {
+        "n": 503,
+        "avg": 0.17,
+        "p50": 0.16,
+        "p90": 0.22,
+        "p99": 0.42,
+        "max": 0.64
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 504,
+      "framesFromVector": 0,
+      "n": 200,
+      "mode": "layered",
+      "recaptures": 0,
+      "liveAtEnd": 12
+    },
+    {
+      "scenario": "drag 20 mid-z elements n=200 vector",
+      "frames": 150,
+      "fps": 75.0,
+      "totalMs": {
+        "n": 149,
+        "avg": 5.0,
+        "p50": 4.86,
+        "p90": 5.93,
+        "p99": 6.85,
+        "max": 8.56
+      },
+      "rasterMs": {
+        "n": 149,
+        "avg": 3.26,
+        "p50": 3.09,
+        "p90": 4.08,
+        "p99": 4.69,
+        "max": 6.31
+      },
+      "buildMs": {
+        "n": 149,
+        "avg": 0.86,
+        "p50": 0.78,
+        "p90": 1.08,
+        "p99": 1.35,
+        "max": 1.43
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 0,
+      "framesFromVector": 150,
+      "n": 200,
+      "mode": "vector",
+      "liveRange": 39
+    },
+    {
+      "scenario": "drag 20 mid-z elements n=200 layered",
+      "frames": 142,
+      "fps": 70.6,
+      "totalMs": {
+        "n": 141,
+        "avg": 5.35,
+        "p50": 2.94,
+        "p90": 12.95,
+        "p99": 18.19,
+        "max": 21.8
+      },
+      "rasterMs": {
+        "n": 141,
+        "avg": 1.44,
+        "p50": 1.12,
+        "p90": 2.18,
+        "p99": 5.24,
+        "max": 7.44
+      },
+      "buildMs": {
+        "n": 141,
+        "avg": 0.46,
+        "p50": 0.41,
+        "p90": 0.7,
+        "p99": 1.52,
+        "max": 1.52
+      },
+      "over13_5ms": 12,
+      "over33ms": 0,
+      "framesFromCache": 142,
+      "framesFromVector": 0,
+      "n": 200,
+      "mode": "layered",
+      "liveRange": 39
+    },
+    {
+      "scenario": "layered capture n=2000 (split at the end)",
+      "chunks": 8,
+      "maxChunkRecordMs": 1.32,
+      "maxChunkRasterMs": 5.73,
+      "totalMs": 46.5,
+      "imageMB": 12.1
+    },
+    {
+      "scenario": "pan n=2000 vector",
+      "frames": 149,
+      "fps": 74.5,
+      "totalMs": {
+        "n": 148,
+        "avg": 15.68,
+        "p50": 14.99,
+        "p90": 20.06,
+        "p99": 24.13,
+        "max": 25.94
+      },
+      "rasterMs": {
+        "n": 148,
+        "avg": 11.03,
+        "p50": 10.91,
+        "p90": 13.73,
+        "p99": 15.4,
+        "max": 15.72
+      },
+      "buildMs": {
+        "n": 148,
+        "avg": 2.87,
+        "p50": 2.79,
+        "p90": 3.64,
+        "p99": 4.39,
+        "max": 9.79
+      },
+      "over13_5ms": 109,
+      "over33ms": 0,
+      "framesFromCache": 0,
+      "framesFromVector": 149,
+      "n": 2000,
+      "mode": "vector"
+    },
+    {
+      "scenario": "pan n=2000 proxy",
+      "frames": 134,
+      "fps": 66.7,
+      "totalMs": {
+        "n": 133,
+        "avg": 7.51,
+        "p50": 7.21,
+        "p90": 14.45,
+        "p99": 16.75,
+        "max": 16.79
+      },
+      "rasterMs": {
+        "n": 133,
+        "avg": 0.77,
+        "p50": 0.62,
+        "p90": 1.28,
+        "p99": 2.46,
+        "max": 2.78
+      },
+      "buildMs": {
+        "n": 133,
+        "avg": 0.16,
+        "p50": 0.13,
+        "p90": 0.26,
+        "p99": 0.47,
+        "max": 0.63
+      },
+      "over13_5ms": 20,
+      "over33ms": 0,
+      "framesFromCache": 134,
+      "framesFromVector": 0,
+      "n": 2000,
+      "mode": "proxy"
+    },
+    {
+      "scenario": "pan n=2000 layered",
+      "frames": 150,
+      "fps": 74.9,
+      "totalMs": {
+        "n": 149,
+        "avg": 1.64,
+        "p50": 1.51,
+        "p90": 2.59,
+        "p99": 2.76,
+        "max": 3.2
+      },
+      "rasterMs": {
+        "n": 149,
+        "avg": 0.52,
+        "p50": 0.51,
+        "p90": 0.61,
+        "p99": 0.77,
+        "max": 0.95
+      },
+      "buildMs": {
+        "n": 149,
+        "avg": 0.11,
+        "p50": 0.11,
+        "p90": 0.14,
+        "p99": 0.15,
+        "max": 0.15
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 150,
+      "framesFromVector": 0,
+      "n": 2000,
+      "mode": "layered"
+    },
+    {
+      "scenario": "writing 12 strokes n=2000 vector",
+      "frames": 501,
+      "fps": 69.9,
+      "totalMs": {
+        "n": 500,
+        "avg": 20.75,
+        "p50": 20.54,
+        "p90": 24.98,
+        "p99": 28.38,
+        "max": 30.95
+      },
+      "rasterMs": {
+        "n": 500,
+        "avg": 13.13,
+        "p50": 12.92,
+        "p90": 15.34,
+        "p99": 16.67,
+        "max": 17.87
+      },
+      "buildMs": {
+        "n": 500,
+        "avg": 3.29,
+        "p50": 3.18,
+        "p90": 4.08,
+        "p99": 4.37,
+        "max": 4.62
+      },
+      "over13_5ms": 500,
+      "over33ms": 0,
+      "framesFromCache": 0,
+      "framesFromVector": 501,
+      "n": 2000,
+      "mode": "vector",
+      "recaptures": 0,
+      "liveAtEnd": 12
+    },
+    {
+      "scenario": "writing 12 strokes n=2000 proxy",
+      "frames": 466,
+      "fps": 65.4,
+      "totalMs": {
+        "n": 465,
+        "avg": 11.04,
+        "p50": 14.69,
+        "p90": 22.3,
+        "p99": 26.92,
+        "max": 33.27
+      },
+      "rasterMs": {
+        "n": 465,
+        "avg": 7.03,
+        "p50": 9.94,
+        "p90": 15.09,
+        "p99": 16.8,
+        "max": 18.38
+      },
+      "buildMs": {
+        "n": 465,
+        "avg": 1.73,
+        "p50": 2.5,
+        "p90": 3.62,
+        "p99": 4.3,
+        "max": 4.66
+      },
+      "over13_5ms": 238,
+      "over33ms": 0,
+      "framesFromCache": 228,
+      "framesFromVector": 238,
+      "n": 2000,
+      "mode": "proxy",
+      "recaptures": 12,
+      "liveAtEnd": 12
+    },
+    {
+      "scenario": "writing 12 strokes n=2000 layered",
+      "frames": 504,
+      "fps": 71.3,
+      "totalMs": {
+        "n": 503,
+        "avg": 1.74,
+        "p50": 1.59,
+        "p90": 2.64,
+        "p99": 3.15,
+        "max": 3.38
+      },
+      "rasterMs": {
+        "n": 503,
+        "avg": 0.61,
+        "p50": 0.59,
+        "p90": 0.72,
+        "p99": 1.0,
+        "max": 1.57
+      },
+      "buildMs": {
+        "n": 503,
+        "avg": 0.17,
+        "p50": 0.16,
+        "p90": 0.21,
+        "p99": 0.62,
+        "max": 0.87
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 504,
+      "framesFromVector": 0,
+      "n": 2000,
+      "mode": "layered",
+      "recaptures": 0,
+      "liveAtEnd": 12
+    },
+    {
+      "scenario": "drag 20 mid-z elements n=2000 vector",
+      "frames": 146,
+      "fps": 73.0,
+      "totalMs": {
+        "n": 145,
+        "avg": 21.39,
+        "p50": 20.72,
+        "p90": 27.24,
+        "p99": 30.27,
+        "max": 31.66
+      },
+      "rasterMs": {
+        "n": 145,
+        "avg": 13.23,
+        "p50": 13.36,
+        "p90": 15.3,
+        "p99": 15.91,
+        "max": 16.69
+      },
+      "buildMs": {
+        "n": 145,
+        "avg": 3.23,
+        "p50": 3.08,
+        "p90": 3.93,
+        "p99": 4.17,
+        "max": 4.24
+      },
+      "over13_5ms": 145,
+      "over33ms": 0,
+      "framesFromCache": 0,
+      "framesFromVector": 146,
+      "n": 2000,
+      "mode": "vector",
+      "liveRange": 39
+    },
+    {
+      "scenario": "drag 20 mid-z elements n=2000 layered",
+      "frames": 150,
+      "fps": 75.0,
+      "totalMs": {
+        "n": 149,
+        "avg": 1.98,
+        "p50": 1.84,
+        "p90": 2.73,
+        "p99": 2.95,
+        "max": 3.04
+      },
+      "rasterMs": {
+        "n": 149,
+        "avg": 0.69,
+        "p50": 0.67,
+        "p90": 0.81,
+        "p99": 1.01,
+        "max": 1.11
+      },
+      "buildMs": {
+        "n": 149,
+        "avg": 0.18,
+        "p50": 0.17,
+        "p90": 0.22,
+        "p99": 0.24,
+        "max": 0.24
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 150,
+      "framesFromVector": 0,
+      "n": 2000,
+      "mode": "layered",
+      "liveRange": 39
+    },
+    {
+      "scenario": "zoom out to 0.1 and rest n=2000 proxy",
+      "frames": 11,
+      "fps": 17.3,
+      "totalMs": {
+        "n": 12,
+        "avg": 10.73,
+        "p50": 2.17,
+        "p90": 52.98,
+        "p99": 54.02,
+        "max": 54.02
+      },
+      "rasterMs": {
+        "n": 12,
+        "avg": 5.26,
+        "p50": 1.14,
+        "p90": 26.29,
+        "p99": 27.7,
+        "max": 27.7
+      },
+      "buildMs": {
+        "n": 12,
+        "avg": 1.05,
+        "p50": 0.1,
+        "p90": 5.77,
+        "p99": 5.8,
+        "max": 5.8
+      },
+      "over13_5ms": 2,
+      "over33ms": 2,
+      "framesFromCache": 10,
+      "framesFromVector": 1,
+      "n": 2000,
+      "mode": "proxy",
+      "msUntilSharp": 103.33
+    },
+    {
+      "scenario": "zoom out to 0.1 and rest n=2000 layered",
+      "frames": 17,
+      "fps": 18.8,
+      "totalMs": {
+        "n": 18,
+        "avg": 18.35,
+        "p50": 3.6,
+        "p90": 37.09,
+        "p99": 58.93,
+        "max": 58.93
+      },
+      "rasterMs": {
+        "n": 18,
+        "avg": 13.73,
+        "p50": 1.63,
+        "p90": 30.18,
+        "p99": 32.45,
+        "max": 32.45
+      },
+      "buildMs": {
+        "n": 18,
+        "avg": 2.53,
+        "p50": 0.27,
+        "p90": 6.32,
+        "p99": 6.63,
+        "max": 6.63
+      },
+      "over13_5ms": 8,
+      "over33ms": 7,
+      "framesFromCache": 10,
+      "framesFromVector": 7,
+      "n": 2000,
+      "mode": "layered",
+      "msUntilSharp": 369.06
+    },
+    {
+      "scenario": "pan while capturing at 0.25 n=2000 proxy",
+      "frames": 30,
+      "fps": 36.0,
+      "totalMs": {
+        "n": 29,
+        "avg": 19.99,
+        "p50": 19.21,
+        "p90": 25.79,
+        "p99": 29.92,
+        "max": 29.92
+      },
+      "rasterMs": {
+        "n": 29,
+        "avg": 12.42,
+        "p50": 12.74,
+        "p90": 15.43,
+        "p99": 16.7,
+        "max": 16.7
+      },
+      "buildMs": {
+        "n": 29,
+        "avg": 3.01,
+        "p50": 2.96,
+        "p90": 3.9,
+        "p99": 4.35,
+        "max": 4.35
+      },
+      "over13_5ms": 29,
+      "over33ms": 0,
+      "framesFromCache": 2,
+      "framesFromVector": 28,
+      "n": 2000,
+      "mode": "proxy"
+    },
+    {
+      "scenario": "pan while capturing at 0.25 n=2000 layered",
+      "frames": 30,
+      "fps": 37.3,
+      "totalMs": {
+        "n": 29,
+        "avg": 17.53,
+        "p50": 18.62,
+        "p90": 21.07,
+        "p99": 23.28,
+        "max": 23.28
+      },
+      "rasterMs": {
+        "n": 29,
+        "avg": 11.91,
+        "p50": 13.57,
+        "p90": 15.18,
+        "p99": 16.33,
+        "max": 16.33
+      },
+      "buildMs": {
+        "n": 29,
+        "avg": 2.63,
+        "p50": 2.89,
+        "p90": 3.32,
+        "p99": 3.81,
+        "max": 3.81
+      },
+      "over13_5ms": 26,
+      "over33ms": 0,
+      "framesFromCache": 4,
+      "framesFromVector": 26,
+      "n": 2000,
+      "mode": "layered"
+    },
+    {
+      "scenario": "layered capture n=2000 dense (split at the end)",
+      "chunks": 8,
+      "maxChunkRecordMs": 1.21,
+      "maxChunkRasterMs": 5.77,
+      "totalMs": 43.85,
+      "imageMB": 12.1
+    },
+    {
+      "scenario": "pan n=2000 dense vector",
+      "frames": 93,
+      "fps": 46.1,
+      "totalMs": {
+        "n": 92,
+        "avg": 37.6,
+        "p50": 37.27,
+        "p90": 45.01,
+        "p99": 48.61,
+        "max": 52.73
+      },
+      "rasterMs": {
+        "n": 92,
+        "avg": 21.56,
+        "p50": 21.55,
+        "p90": 25.13,
+        "p99": 27.06,
+        "max": 27.06
+      },
+      "buildMs": {
+        "n": 92,
+        "avg": 4.86,
+        "p50": 4.82,
+        "p90": 6.0,
+        "p99": 6.43,
+        "max": 6.54
+      },
+      "over13_5ms": 92,
+      "over33ms": 66,
+      "framesFromCache": 0,
+      "framesFromVector": 93,
+      "n": 2000,
+      "mode": "vector"
+    },
+    {
+      "scenario": "pan n=2000 dense proxy",
+      "frames": 151,
+      "fps": 75.5,
+      "totalMs": {
+        "n": 150,
+        "avg": 1.61,
+        "p50": 1.48,
+        "p90": 2.41,
+        "p99": 2.67,
+        "max": 2.82
+      },
+      "rasterMs": {
+        "n": 150,
+        "avg": 0.5,
+        "p50": 0.49,
+        "p90": 0.56,
+        "p99": 0.8,
+        "max": 1.33
+      },
+      "buildMs": {
+        "n": 150,
+        "avg": 0.1,
+        "p50": 0.1,
+        "p90": 0.12,
+        "p99": 0.16,
+        "max": 0.47
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 151,
+      "framesFromVector": 0,
+      "n": 2000,
+      "mode": "proxy"
+    },
+    {
+      "scenario": "pan n=2000 dense layered",
+      "frames": 151,
+      "fps": 75.4,
+      "totalMs": {
+        "n": 150,
+        "avg": 1.69,
+        "p50": 1.63,
+        "p90": 2.48,
+        "p99": 2.79,
+        "max": 2.92
+      },
+      "rasterMs": {
+        "n": 150,
+        "avg": 0.51,
+        "p50": 0.5,
+        "p90": 0.59,
+        "p99": 0.83,
+        "max": 0.85
+      },
+      "buildMs": {
+        "n": 150,
+        "avg": 0.11,
+        "p50": 0.11,
+        "p90": 0.13,
+        "p99": 0.17,
+        "max": 0.2
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 151,
+      "framesFromVector": 0,
+      "n": 2000,
+      "mode": "layered"
+    },
+    {
+      "scenario": "writing 12 strokes n=2000 dense vector",
+      "frames": 365,
+      "fps": 34.3,
+      "totalMs": {
+        "n": 364,
+        "avg": 50.41,
+        "p50": 50.01,
+        "p90": 58.9,
+        "p99": 65.57,
+        "max": 68.57
+      },
+      "rasterMs": {
+        "n": 364,
+        "avg": 28.11,
+        "p50": 27.85,
+        "p90": 32.88,
+        "p99": 35.35,
+        "max": 40.4
+      },
+      "buildMs": {
+        "n": 364,
+        "avg": 5.66,
+        "p50": 5.37,
+        "p90": 7.31,
+        "p99": 8.06,
+        "max": 9.06
+      },
+      "over13_5ms": 364,
+      "over33ms": 364,
+      "framesFromCache": 0,
+      "framesFromVector": 365,
+      "n": 2000,
+      "mode": "vector",
+      "recaptures": 0,
+      "liveAtEnd": 12
+    },
+    {
+      "scenario": "writing 12 strokes n=2000 dense proxy",
+      "frames": 363,
+      "fps": 47.9,
+      "totalMs": {
+        "n": 362,
+        "avg": 18.75,
+        "p50": 2.57,
+        "p90": 50.94,
+        "p99": 59.66,
+        "max": 64.02
+      },
+      "rasterMs": {
+        "n": 362,
+        "avg": 10.59,
+        "p50": 1.15,
+        "p90": 29.23,
+        "p99": 33.42,
+        "max": 34.31
+      },
+      "buildMs": {
+        "n": 362,
+        "avg": 2.11,
+        "p50": 0.19,
+        "p90": 5.97,
+        "p99": 7.26,
+        "max": 7.56
+      },
+      "over13_5ms": 135,
+      "over33ms": 133,
+      "framesFromCache": 228,
+      "framesFromVector": 135,
+      "n": 2000,
+      "mode": "proxy",
+      "recaptures": 12,
+      "liveAtEnd": 12
+    },
+    {
+      "scenario": "writing 12 strokes n=2000 dense layered",
+      "frames": 506,
+      "fps": 71.2,
+      "totalMs": {
+        "n": 505,
+        "avg": 1.79,
+        "p50": 1.75,
+        "p90": 2.64,
+        "p99": 3.05,
+        "max": 8.41
+      },
+      "rasterMs": {
+        "n": 505,
+        "avg": 0.63,
+        "p50": 0.59,
+        "p90": 0.75,
+        "p99": 1.2,
+        "max": 7.67
+      },
+      "buildMs": {
+        "n": 505,
+        "avg": 0.17,
+        "p50": 0.16,
+        "p90": 0.23,
+        "p99": 0.54,
+        "max": 0.69
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 506,
+      "framesFromVector": 0,
+      "n": 2000,
+      "mode": "layered",
+      "recaptures": 0,
+      "liveAtEnd": 12
+    },
+    {
+      "scenario": "drag 20 mid-z elements n=2000 dense vector",
+      "frames": 80,
+      "fps": 39.9,
+      "totalMs": {
+        "n": 79,
+        "avg": 45.7,
+        "p50": 45.72,
+        "p90": 52.94,
+        "p99": 56.6,
+        "max": 57.88
+      },
+      "rasterMs": {
+        "n": 79,
+        "avg": 25.23,
+        "p50": 24.95,
+        "p90": 28.66,
+        "p99": 30.97,
+        "max": 31.6
+      },
+      "buildMs": {
+        "n": 79,
+        "avg": 5.54,
+        "p50": 5.4,
+        "p90": 6.82,
+        "p99": 7.26,
+        "max": 7.31
+      },
+      "over13_5ms": 79,
+      "over33ms": 79,
+      "framesFromCache": 0,
+      "framesFromVector": 80,
+      "n": 2000,
+      "mode": "vector",
+      "liveRange": 39
+    },
+    {
+      "scenario": "drag 20 mid-z elements n=2000 dense layered",
+      "frames": 151,
+      "fps": 75.4,
+      "totalMs": {
+        "n": 150,
+        "avg": 2.47,
+        "p50": 2.45,
+        "p90": 3.34,
+        "p99": 4.38,
+        "max": 9.67
+      },
+      "rasterMs": {
+        "n": 150,
+        "avg": 1.13,
+        "p50": 1.06,
+        "p90": 1.31,
+        "p99": 2.16,
+        "max": 8.15
+      },
+      "buildMs": {
+        "n": 150,
+        "avg": 0.32,
+        "p50": 0.32,
+        "p90": 0.39,
+        "p99": 0.58,
+        "max": 0.62
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 151,
+      "framesFromVector": 0,
+      "n": 2000,
+      "mode": "layered",
+      "liveRange": 39
+    },
+    {
+      "scenario": "zoom out to 0.1 and rest n=2000 dense proxy",
+      "frames": 11,
+      "fps": 17.6,
+      "totalMs": {
+        "n": 11,
+        "avg": 5.75,
+        "p50": 2.15,
+        "p90": 3.52,
+        "p99": 42.36,
+        "max": 42.36
+      },
+      "rasterMs": {
+        "n": 11,
+        "avg": 2.78,
+        "p50": 1.03,
+        "p90": 1.51,
+        "p99": 21.55,
+        "max": 21.55
+      },
+      "buildMs": {
+        "n": 11,
+        "avg": 0.54,
+        "p50": 0.13,
+        "p90": 0.15,
+        "p99": 4.66,
+        "max": 4.66
+      },
+      "over13_5ms": 1,
+      "over33ms": 1,
+      "framesFromCache": 10,
+      "framesFromVector": 1,
+      "n": 2000,
+      "mode": "proxy",
+      "msUntilSharp": 91.0
+    },
+    {
+      "scenario": "zoom out to 0.1 and rest n=2000 dense layered",
+      "frames": 17,
+      "fps": 19.4,
+      "totalMs": {
+        "n": 18,
+        "avg": 17.01,
+        "p50": 3.26,
+        "p90": 33.3,
+        "p99": 54.28,
+        "max": 54.28
+      },
+      "rasterMs": {
+        "n": 18,
+        "avg": 12.69,
+        "p50": 1.97,
+        "p90": 26.88,
+        "p99": 32.55,
+        "max": 32.55
+      },
+      "buildMs": {
+        "n": 18,
+        "avg": 2.38,
+        "p50": 0.18,
+        "p90": 5.48,
+        "p99": 7.68,
+        "max": 7.68
+      },
+      "over13_5ms": 8,
+      "over33ms": 2,
+      "framesFromCache": 10,
+      "framesFromVector": 7,
+      "n": 2000,
+      "mode": "layered",
+      "msUntilSharp": 350.63
+    },
+    {
+      "scenario": "pan while capturing at 0.25 n=2000 dense proxy",
+      "frames": 30,
+      "fps": 26.4,
+      "totalMs": {
+        "n": 29,
+        "avg": 43.16,
+        "p50": 42.26,
+        "p90": 53.12,
+        "p99": 59.65,
+        "max": 59.65
+      },
+      "rasterMs": {
+        "n": 29,
+        "avg": 24.56,
+        "p50": 24.91,
+        "p90": 29.52,
+        "p99": 31.91,
+        "max": 31.91
+      },
+      "buildMs": {
+        "n": 29,
+        "avg": 5.5,
+        "p50": 5.54,
+        "p90": 6.85,
+        "p99": 7.55,
+        "max": 7.55
+      },
+      "over13_5ms": 29,
+      "over33ms": 27,
+      "framesFromCache": 2,
+      "framesFromVector": 28,
+      "n": 2000,
+      "mode": "proxy"
+    },
+    {
+      "scenario": "pan while capturing at 0.25 n=2000 dense layered",
+      "frames": 30,
+      "fps": 25.1,
+      "totalMs": {
+        "n": 29,
+        "avg": 47.79,
+        "p50": 51.65,
+        "p90": 60.43,
+        "p99": 61.77,
+        "max": 61.77
+      },
+      "rasterMs": {
+        "n": 29,
+        "avg": 25.79,
+        "p50": 27.87,
+        "p90": 31.91,
+        "p99": 35.24,
+        "max": 35.24
+      },
+      "buildMs": {
+        "n": 29,
+        "avg": 5.07,
+        "p50": 5.25,
+        "p90": 6.68,
+        "p99": 6.9,
+        "max": 6.9
+      },
+      "over13_5ms": 26,
+      "over33ms": 26,
+      "framesFromCache": 4,
+      "framesFromVector": 26,
+      "n": 2000,
+      "mode": "layered"
+    },
+    {
+      "scenario": "layered capture n=10000 (split at the end)",
+      "chunks": 40,
+      "maxChunkRecordMs": 0.64,
+      "maxChunkRasterMs": 3.55,
+      "totalMs": 110.46,
+      "imageMB": 12.1
+    },
+    {
+      "scenario": "pan n=10000 vector",
+      "frames": 144,
+      "fps": 71.9,
+      "totalMs": {
+        "n": 143,
+        "avg": 22.32,
+        "p50": 21.91,
+        "p90": 26.77,
+        "p99": 33.55,
+        "max": 34.14
+      },
+      "rasterMs": {
+        "n": 143,
+        "avg": 13.03,
+        "p50": 12.48,
+        "p90": 16.3,
+        "p99": 17.56,
+        "max": 17.64
+      },
+      "buildMs": {
+        "n": 143,
+        "avg": 6.16,
+        "p50": 6.04,
+        "p90": 7.41,
+        "p99": 8.84,
+        "max": 9.02
+      },
+      "over13_5ms": 143,
+      "over33ms": 2,
+      "framesFromCache": 0,
+      "framesFromVector": 144,
+      "n": 10000,
+      "mode": "vector"
+    },
+    {
+      "scenario": "pan n=10000 proxy",
+      "frames": 149,
+      "fps": 74.1,
+      "totalMs": {
+        "n": 148,
+        "avg": 2.35,
+        "p50": 1.6,
+        "p90": 2.75,
+        "p99": 14.24,
+        "max": 16.57
+      },
+      "rasterMs": {
+        "n": 148,
+        "avg": 0.52,
+        "p50": 0.5,
+        "p90": 0.6,
+        "p99": 0.84,
+        "max": 0.85
+      },
+      "buildMs": {
+        "n": 148,
+        "avg": 0.11,
+        "p50": 0.1,
+        "p90": 0.13,
+        "p99": 0.18,
+        "max": 0.2
+      },
+      "over13_5ms": 3,
+      "over33ms": 0,
+      "framesFromCache": 149,
+      "framesFromVector": 0,
+      "n": 10000,
+      "mode": "proxy"
+    },
+    {
+      "scenario": "pan n=10000 layered",
+      "frames": 128,
+      "fps": 63.7,
+      "totalMs": {
+        "n": 127,
+        "avg": 9.53,
+        "p50": 9.22,
+        "p90": 14.81,
+        "p99": 16.28,
+        "max": 16.75
+      },
+      "rasterMs": {
+        "n": 127,
+        "avg": 0.61,
+        "p50": 0.57,
+        "p90": 0.76,
+        "p99": 0.97,
+        "max": 1.18
+      },
+      "buildMs": {
+        "n": 127,
+        "avg": 0.13,
+        "p50": 0.12,
+        "p90": 0.15,
+        "p99": 0.2,
+        "max": 0.2
+      },
+      "over13_5ms": 27,
+      "over33ms": 0,
+      "framesFromCache": 128,
+      "framesFromVector": 0,
+      "n": 10000,
+      "mode": "layered"
+    },
+    {
+      "scenario": "writing 12 strokes n=10000 vector",
+      "frames": 409,
+      "fps": 45.4,
+      "totalMs": {
+        "n": 408,
+        "avg": 29.38,
+        "p50": 28.76,
+        "p90": 37.37,
+        "p99": 45.54,
+        "max": 58.94
+      },
+      "rasterMs": {
+        "n": 408,
+        "avg": 14.49,
+        "p50": 14.32,
+        "p90": 17.93,
+        "p99": 25.14,
+        "max": 27.5
+      },
+      "buildMs": {
+        "n": 408,
+        "avg": 7.19,
+        "p50": 6.87,
+        "p90": 9.73,
+        "p99": 13.28,
+        "max": 23.9
+      },
+      "over13_5ms": 408,
+      "over33ms": 86,
+      "framesFromCache": 0,
+      "framesFromVector": 409,
+      "n": 10000,
+      "mode": "vector",
+      "recaptures": 0,
+      "liveAtEnd": 12
+    },
+    {
+      "scenario": "writing 12 strokes n=10000 proxy",
+      "frames": 383,
+      "fps": 47.1,
+      "totalMs": {
+        "n": 382,
+        "avg": 18.19,
+        "p50": 14.51,
+        "p90": 33.93,
+        "p99": 44.23,
+        "max": 48.63
+      },
+      "rasterMs": {
+        "n": 382,
+        "avg": 6.72,
+        "p50": 1.76,
+        "p90": 16.87,
+        "p99": 22.23,
+        "max": 26.68
+      },
+      "buildMs": {
+        "n": 382,
+        "avg": 3.25,
+        "p50": 0.28,
+        "p90": 8.97,
+        "p99": 13.71,
+        "max": 16.88
+      },
+      "over13_5ms": 207,
+      "over33ms": 41,
+      "framesFromCache": 228,
+      "framesFromVector": 155,
+      "n": 10000,
+      "mode": "proxy",
+      "recaptures": 12,
+      "liveAtEnd": 12
+    },
+    {
+      "scenario": "writing 12 strokes n=10000 layered",
+      "frames": 465,
+      "fps": 60.5,
+      "totalMs": {
+        "n": 464,
+        "avg": 9.81,
+        "p50": 9.95,
+        "p90": 15.01,
+        "p99": 16.63,
+        "max": 18.39
+      },
+      "rasterMs": {
+        "n": 464,
+        "avg": 0.86,
+        "p50": 0.73,
+        "p90": 1.3,
+        "p99": 2.32,
+        "max": 3.5
+      },
+      "buildMs": {
+        "n": 464,
+        "avg": 0.25,
+        "p50": 0.18,
+        "p90": 0.29,
+        "p99": 1.7,
+        "max": 3.85
+      },
+      "over13_5ms": 98,
+      "over33ms": 0,
+      "framesFromCache": 465,
+      "framesFromVector": 0,
+      "n": 10000,
+      "mode": "layered",
+      "recaptures": 0,
+      "liveAtEnd": 12
+    },
+    {
+      "scenario": "drag 20 mid-z elements n=10000 vector",
+      "frames": 96,
+      "fps": 47.8,
+      "totalMs": {
+        "n": 95,
+        "avg": 26.75,
+        "p50": 26.63,
+        "p90": 35.58,
+        "p99": 39.82,
+        "max": 40.65
+      },
+      "rasterMs": {
+        "n": 95,
+        "avg": 12.48,
+        "p50": 11.56,
+        "p90": 16.01,
+        "p99": 19.85,
+        "max": 24.32
+      },
+      "buildMs": {
+        "n": 95,
+        "avg": 6.83,
+        "p50": 6.5,
+        "p90": 9.71,
+        "p99": 11.82,
+        "max": 13.83
+      },
+      "over13_5ms": 95,
+      "over33ms": 15,
+      "framesFromCache": 0,
+      "framesFromVector": 96,
+      "n": 10000,
+      "mode": "vector",
+      "liveRange": 39
+    },
+    {
+      "scenario": "drag 20 mid-z elements n=10000 layered",
+      "frames": 128,
+      "fps": 63.8,
+      "totalMs": {
+        "n": 127,
+        "avg": 9.47,
+        "p50": 9.43,
+        "p90": 14.61,
+        "p99": 15.9,
+        "max": 16.75
+      },
+      "rasterMs": {
+        "n": 127,
+        "avg": 0.78,
+        "p50": 0.68,
+        "p90": 1.12,
+        "p99": 2.24,
+        "max": 4.21
+      },
+      "buildMs": {
+        "n": 127,
+        "avg": 0.2,
+        "p50": 0.18,
+        "p90": 0.28,
+        "p99": 0.49,
+        "max": 0.72
+      },
+      "over13_5ms": 24,
+      "over33ms": 0,
+      "framesFromCache": 128,
+      "framesFromVector": 0,
+      "n": 10000,
+      "mode": "layered",
+      "liveRange": 39
+    },
+    {
+      "scenario": "zoom out to 0.1 and rest n=10000 proxy",
+      "frames": 11,
+      "fps": 9.5,
+      "totalMs": {
+        "n": 10,
+        "avg": 9.2,
+        "p50": 8.3,
+        "p90": 17.96,
+        "p99": 18.18,
+        "max": 18.18
+      },
+      "rasterMs": {
+        "n": 10,
+        "avg": 2.19,
+        "p50": 1.27,
+        "p90": 4.54,
+        "p99": 6.95,
+        "max": 6.95
+      },
+      "buildMs": {
+        "n": 10,
+        "avg": 0.12,
+        "p50": 0.12,
+        "p90": 0.13,
+        "p99": 0.19,
+        "max": 0.19
+      },
+      "over13_5ms": 2,
+      "over33ms": 0,
+      "framesFromCache": 10,
+      "framesFromVector": 1,
+      "n": 10000,
+      "mode": "proxy",
+      "msUntilSharp": 599.97
+    },
+    {
+      "scenario": "zoom out to 0.1 and rest n=10000 layered",
+      "frames": 49,
+      "fps": 5.2,
+      "totalMs": {
+        "n": 52,
+        "avg": 170.65,
+        "p50": 201.46,
+        "p90": 232.01,
+        "p99": 262.39,
+        "max": 297.27
+      },
+      "rasterMs": {
+        "n": 52,
+        "avg": 133.35,
+        "p50": 162.34,
+        "p90": 174.49,
+        "p99": 198.71,
+        "max": 199.91
+      },
+      "buildMs": {
+        "n": 52,
+        "avg": 25.99,
+        "p50": 29.58,
+        "p90": 36.51,
+        "p99": 47.94,
+        "max": 85.47
+      },
+      "over13_5ms": 46,
+      "over33ms": 42,
+      "framesFromCache": 10,
+      "framesFromVector": 39,
+      "n": 10000,
+      "mode": "layered",
+      "msUntilSharp": 8793.48
+    },
+    {
+      "scenario": "pan while capturing at 0.25 n=10000 proxy",
+      "frames": 30,
+      "fps": 24.7,
+      "totalMs": {
+        "n": 29,
+        "avg": 33.85,
+        "p50": 28.77,
+        "p90": 37.38,
+        "p99": 161.77,
+        "max": 161.77
+      },
+      "rasterMs": {
+        "n": 29,
+        "avg": 13.62,
+        "p50": 13.85,
+        "p90": 15.7,
+        "p99": 19.42,
+        "max": 19.42
+      },
+      "buildMs": {
+        "n": 29,
+        "avg": 6.58,
+        "p50": 6.64,
+        "p90": 8.15,
+        "p99": 9.3,
+        "max": 9.3
+      },
+      "over13_5ms": 29,
+      "over33ms": 8,
+      "framesFromCache": 2,
+      "framesFromVector": 28,
+      "n": 10000,
+      "mode": "proxy"
+    },
+    {
+      "scenario": "pan while capturing at 0.25 n=10000 layered",
+      "frames": 30,
+      "fps": 34.5,
+      "totalMs": {
+        "n": 29,
+        "avg": 11.59,
+        "p50": 3.35,
+        "p90": 29.85,
+        "p99": 31.21,
+        "max": 31.21
+      },
+      "rasterMs": {
+        "n": 29,
+        "avg": 5.28,
+        "p50": 0.68,
+        "p90": 14.73,
+        "p99": 17.04,
+        "max": 17.04
+      },
+      "buildMs": {
+        "n": 29,
+        "avg": 2.47,
+        "p50": 0.12,
+        "p90": 7.44,
+        "p99": 9.04,
+        "max": 9.04
+      },
+      "over13_5ms": 10,
+      "over33ms": 0,
+      "framesFromCache": 20,
+      "framesFromVector": 10,
+      "n": 10000,
+      "mode": "layered"
+    },
+    {
+      "scenario": "save/load mixed n=200 (profile app, JIT-free AOT)",
+      "containerMB": 0.49,
+      "encodeMs": 6.68,
+      "decodeMs": 5.35
+    },
+    {
+      "scenario": "save/load mixed n=2000 (profile app, JIT-free AOT)",
+      "containerMB": 4.89,
+      "encodeMs": 51.45,
+      "decodeMs": 61.23
+    },
+    {
+      "scenario": "save/load mixed n=10000 (profile app, JIT-free AOT)",
+      "containerMB": 24.2,
+      "encodeMs": 279.07,
+      "decodeMs": 317.84
+    }
+  ]
+}
