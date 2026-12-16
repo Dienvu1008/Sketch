@@ -68,7 +68,8 @@ class _SvgSink implements RenderSink {
   @override
   void drawText(TextRun r) {
     if (r.text.isEmpty) return;
-    if (r.fontFamily != 'default') _fonts.add(r.fontFamily);
+    final family = r.fontFamily == 'default' ? defaultFontFamilyName : r.fontFamily;
+    _fonts.add(family);
     // Line breaks and positions come from the layouter, so a Flutter host that passes its own layouter gets the same
     // lines as its PNG. Each line is placed explicitly; the viewer only draws glyphs.
     _textCount++;
@@ -76,8 +77,8 @@ class _SvgSink implements RenderSink {
     final clip = 'c${_clipId++}';
     sb.write('<clipPath id="$clip"><rect x="${_n(r.dx)}" y="${_n(r.dy)}" width="${_n(r.width)}" height="${_n(r.height)}"/></clipPath>');
     sb.write('<text clip-path="url(#$clip)" font-size="${_n(r.fontSize)}" fill="${_hex(r.color)}" xml:space="preserve"');
-    if (r.fontFamily != 'default') sb.write(' font-family="${_esc([r.fontFamily, ...r.fallbacks].join(', '))}"');
-    if (r.bold) sb.write(' font-weight="bold"');
+    sb.write(' font-family="${_esc([family, ...r.fallbacks, 'sans-serif'].join(', '))}"');
+    if (r.weight != 400) sb.write(' font-weight="${r.weight}"');
     if (r.italic) sb.write(' font-style="italic"');
     final o = _a(r.color) * r.alpha;
     if (o < 1) sb.write(' fill-opacity="${_n(o)}"');

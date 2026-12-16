@@ -2,6 +2,10 @@ import 'dart:math' as math;
 
 import 'model.dart';
 
+/// The family that the persisted name `default` stands for: the font `sketch_flutter` bundles (ADR-0017). SVG export
+/// names it; it is not embedded.
+const defaultFontFamilyName = 'Noto Sans';
+
 /// Everything that decides how a piece of text is broken into lines. Persisted style maps onto this; no Flutter types.
 class TextStyleSpec {
   const TextStyleSpec({
@@ -14,7 +18,7 @@ class TextStyleSpec {
     this.align = TextAlignment.start,
   });
 
-  /// `default` means the platform's default sans-serif. Fonts are referenced by name and never embedded.
+  /// `default` means the editor's controlled default font ([defaultFontFamilyName]); other names are platform fonts.
   final String fontFamily;
   final List<String> fallbacks;
   final double fontSize;

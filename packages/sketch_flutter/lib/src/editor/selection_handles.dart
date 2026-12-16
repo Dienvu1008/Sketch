@@ -71,6 +71,14 @@ class SelectionFrame {
 
   (double, double) get center => pointAt(0, 0);
 
+  /// Whether document point ([x], [y]) lies inside the box (grown by [tolerance] document units).
+  bool contains(double x, double y, {double tolerance = 0}) {
+    final inv = toDocument.invert();
+    if (inv == null) return false;
+    final (lx, ly) = inv.apply(x, y);
+    return box.inflate(tolerance).containsPoint(lx, ly);
+  }
+
   /// Unit vector (document = screen direction; the view has no rotation) pointing away from the top edge.
   (double, double) get _up {
     final (ax, ay) = toDocument.apply(0, 0);
@@ -105,17 +113,38 @@ class SelectionFrame {
     return out;
   }
 
-  (double, double) rotationHandleScreen(se.ViewTransform v) {
-    final (x, y) = v.toScreen(pointAt(0, -1).$1, pointAt(0, -1).$2);
+  /// Screen position of the rotation handle and of the box point its stem starts from. It sits [rotationOffset] pixels
+  /// beyond the top edge. When that is outside [viewport] (the selection touches the top of the view), it moves beyond
+  /// the bottom edge; when both are outside (the selection is larger than the view), it is kept inside the view,
+  /// [touchRadius] from its border, so it can always be reached.
+  ((double, double), (double, double)) rotationHandle(se.ViewTransform v, {ui.Size? viewport}) {
     final (ux, uy) = _up;
-    return (x + ux * rotationOffset, y + uy * rotationOffset);
+    ((double, double), (double, double)) beyond(int hy) {
+      final p = pointAt(0, hy);
+      final (x, y) = v.toScreen(p.$1, p.$2);
+      final s = hy < 0 ? 1.0 : -1.0;
+      return ((x + s * ux * rotationOffset, y + s * uy * rotationOffset), (x, y));
+    }
+
+    final above = beyond(-1);
+    if (viewport == null) return above;
+    const m = touchRadius;
+    bool inside((double, double) q) => q.$1 >= m && q.$1 <= viewport.width - m && q.$2 >= m && q.$2 <= viewport.height - m;
+    if (inside(above.$1)) return above;
+    final below = beyond(1);
+    if (inside(below.$1)) return below;
+    final (ax, ay) = above.$1;
+    final clamped = (ax.clamp(m, math.max(m, viewport.width - m)).toDouble(), ay.clamp(m, math.max(m, viewport.height - m)).toDouble());
+    return (clamped, clamped);
   }
+
+  (double, double) rotationHandleScreen(se.ViewTransform v, {ui.Size? viewport}) => rotationHandle(v, viewport: viewport).$1;
 
   /// The handle at screen point ([sx], [sy]), or null. The rotation handle wins, then corners, then edges; among equals
   /// the nearest wins.
-  HandleHit? hitHandle(se.ViewTransform v, double sx, double sy, {bool touch = false}) {
+  HandleHit? hitHandle(se.ViewTransform v, double sx, double sy, {bool touch = false, ui.Size? viewport}) {
     final r = touch ? touchRadius : mouseRadius;
-    final (rx, ry) = rotationHandleScreen(v);
+    final (rx, ry) = rotationHandleScreen(v, viewport: viewport);
     if (_d2(rx, ry, sx, sy) <= r * r) return const HandleHit(0, 0, isRotation: true);
     HandleHit? best;
     var bestD = double.infinity;
@@ -138,7 +167,7 @@ class SelectionFrame {
   static double _d2(double ax, double ay, double bx, double by) => (ax - bx) * (ax - bx) + (ay - by) * (ay - by);
 
   /// Draws the outline and, with [showHandles], the handles. ([dx], [dy]) is a document offset (a drag in progress).
-  void paint(ui.Canvas canvas, se.ViewTransform v, ui.Color accent, {double dx = 0, double dy = 0, bool showHandles = true}) {
+  void paint(ui.Canvas canvas, se.ViewTransform v, ui.Color accent, {double dx = 0, double dy = 0, bool showHandles = true, ui.Size? viewport}) {
     ui.Offset scr(int hx, int hy) {
       final (x, y) = pointAt(hx, hy);
       final (px, py) = v.toScreen(x + dx, y + dy);
@@ -153,10 +182,10 @@ class SelectionFrame {
     canvas.drawPath(outline, line);
     if (!showHandles) return;
 
-    final top = scr(0, -1);
-    final (rx, ry) = rotationHandleScreen(v);
+    final ((rx, ry), (sx, sy)) = rotationHandle(v, viewport: viewport);
     final rot = ui.Offset(rx + dx * v.scale, ry + dy * v.scale);
-    canvas.drawLine(top, rot, line);
+    final stem = ui.Offset(sx + dx * v.scale, sy + dy * v.scale);
+    if (stem != rot) canvas.drawLine(stem, rot, line);
     final fill = ui.Paint()..color = const ui.Color(0xFFFFFFFF);
     canvas.drawCircle(rot, handleSize / 2 + 1, fill);
     canvas.drawCircle(rot, handleSize / 2 + 1, line);

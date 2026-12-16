@@ -16,7 +16,7 @@ class TextRun {
     required this.fontSize,
     required this.color,
     required this.align,
-    this.bold = false,
+    this.weight = 400,
     this.italic = false,
     this.alpha = 1,
     this.lineHeight = 1.25,
@@ -32,7 +32,10 @@ class TextRun {
   final double fontSize;
   final int color;
   final TextAlignment align;
-  final bool bold, italic;
+  /// CSS-style weight, 100 to 900.
+  final int weight;
+  final bool italic;
+  bool get bold => weight >= 600;
   final double alpha;
 
   /// Line box height as a multiple of [fontSize].
@@ -42,7 +45,7 @@ class TextRun {
   final double padding;
   final List<String> fallbacks;
 
-  TextStyleSpec get style => TextStyleSpec(fontFamily: fontFamily, fallbacks: fallbacks, fontSize: fontSize, weight: bold ? 700 : 400, italic: italic, lineHeight: lineHeight, align: align);
+  TextStyleSpec get style => TextStyleSpec(fontFamily: fontFamily, fallbacks: fallbacks, fontSize: fontSize, weight: weight, italic: italic, lineHeight: lineHeight, align: align);
 
   /// Width available for lines.
   double get innerWidth => width - 2 * padding > 1 ? width - 2 * padding : 1;
@@ -153,30 +156,12 @@ void _walk(Scene scene, Element? e, Affine parent, double alpha, RenderSink sink
       if (e.background != null) {
         sink.drawPath(() => _rect(e.width, e.height), cacheKey: e, fill: e.background, alpha: alpha * e.opacity);
       }
-      sink.drawText(TextRun(
-        text: e.text,
-        dx: 0,
-        dy: 0,
-        width: e.width,
-        height: e.height,
-        fontFamily: e.fontFamily,
-        fontSize: e.fontSize,
-        color: e.color,
-        align: e.align,
-        bold: e.bold,
-        italic: e.italic,
-        alpha: alpha * e.opacity,
-      ));
+      sink.drawText(textRunOf(e, alpha: alpha));
     case StickyNoteElement():
       sink.drawPath(() => _rect(e.width, e.height), cacheKey: e, fill: e.color, alpha: alpha);
-      var top = 10.0;
-      final title = e.title;
-      if (title != null && title.isNotEmpty) {
-        sink.drawText(TextRun(text: title, dx: 12, dy: top, width: e.width - 24, height: e.fontSize * 1.4, fontFamily: 'default', fontSize: e.fontSize, color: e.textColor, align: TextAlignment.start, bold: true, alpha: alpha));
-        top += e.fontSize * 1.6;
-      }
-      sink.drawText(TextRun(text: e.text, dx: 12, dy: top, width: e.width - 24, height: math.max(1, e.height - top - 10), fontFamily: 'default', fontSize: e.fontSize, color: e.textColor, align: TextAlignment.start, alpha: alpha));
-    case ImageElement():
+      for (final run in stickyTextRuns(e, alpha: alpha)) {
+        sink.drawText(run);
+      }    case ImageElement():
       sink.drawImage(ImageRun(asset: e.asset, width: e.width, height: e.height, crop: e.crop, alpha: alpha * e.opacity));
     case FrameElement():
       if (e.background != null) sink.drawPath(() => _rect(e.width, e.height), cacheKey: e, fill: e.background, alpha: alpha);
@@ -186,6 +171,41 @@ void _walk(Scene scene, Element? e, Affine parent, double alpha, RenderSink sink
       break;
   }
   sink.endElement();
+}
+
+/// The text run of a text box. The editor uses the same function to place its text field.
+TextRun textRunOf(TextElement e, {double alpha = 1}) => TextRun(
+      text: e.text,
+      dx: 0,
+      dy: 0,
+      width: e.width,
+      height: e.height,
+      fontFamily: e.fontFamily,
+      fontSize: e.fontSize,
+      color: e.color,
+      align: e.align,
+      weight: e.fontWeight,
+      italic: e.italic,
+      lineHeight: e.lineHeight,
+      padding: e.padding,
+      alpha: alpha * e.opacity,
+    );
+
+/// The text runs of a sticky note: an optional bold title line, then the body, both inset by the note's padding. The
+/// editor uses the same function to place its text field, so editing and rendering agree.
+List<TextRun> stickyTextRuns(StickyNoteElement e, {double alpha = 1}) {
+  final p = e.padding;
+  final w = math.max(1.0, e.width - 2 * p);
+  final out = <TextRun>[];
+  var top = p;
+  final title = e.title;
+  if (title != null && title.isNotEmpty) {
+    final h = e.fontSize * e.lineHeight;
+    out.add(TextRun(text: title, dx: p, dy: top, width: w, height: h, fontFamily: e.fontFamily, fontSize: e.fontSize, color: e.textColor, align: e.align, weight: 700, lineHeight: e.lineHeight, alpha: alpha));
+    top += h + e.fontSize * 0.3;
+  }
+  out.add(TextRun(text: e.text, dx: p, dy: top, width: w, height: math.max(1.0, e.height - top - p), fontFamily: e.fontFamily, fontSize: e.fontSize, color: e.textColor, align: e.align, weight: e.fontWeight, lineHeight: e.lineHeight, alpha: alpha));
+  return out;
 }
 
 OutlinePath _rect(double w, double h) => OutlinePath()

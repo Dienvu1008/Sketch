@@ -254,19 +254,25 @@ class ShapeElement extends Element {
   ShapeElement withRefs(List<ResourceRef> r) => copyWith(refs: r);
 }
 
+/// A text box. Content and style are persisted; layout (line breaks) is never stored and is recomputed by a
+/// [TextLayouter] in the renderer (ADR-0012). [width] and [height] are the element's bounds; text that does not fit is
+/// clipped, never deleted.
 class TextElement extends Element {
   const TextElement({
     required super.id,
     required this.text,
     this.fontFamily = 'default',
     this.fontSize = 20,
+    this.fontWeight = 400,
+    this.italic = false,
     this.color = 0xFF000000,
     this.align = TextAlignment.start,
+    this.lineHeight = 1.25,
+    this.padding = 0,
     this.width = 200,
     this.height = 40,
+    this.autoHeight = false,
     this.background,
-    this.bold = false,
-    this.italic = false,
     this.opacity = 1,
     super.frame,
     super.locked,
@@ -277,15 +283,30 @@ class TextElement extends Element {
 
   final String text;
 
-  /// A reference the renderer maps to a font; the engine embeds no fonts.
+  /// A family name the renderer maps to a font. `default` is the editor's controlled default (ADR-0017).
   final String fontFamily;
   final double fontSize;
+
+  /// CSS-style weight, 100 to 900. The renderer shows the nearest available face.
+  final int fontWeight;
+  final bool italic;
   final int color;
   final TextAlignment align;
+
+  /// Line box height as a multiple of [fontSize].
+  final double lineHeight;
+
+  /// Inset of the text area inside the box, on every side.
+  final double padding;
   final double width, height;
+
+  /// When true the editor keeps [height] equal to the laid-out text height (plus padding) after edits and width
+  /// changes. The stored height is still authoritative for bounds; nothing is laid out at load.
+  final bool autoHeight;
   final int? background;
-  final bool bold, italic;
   final double opacity;
+
+  bool get bold => fontWeight >= 600;
 
   @override
   String get type => 'text';
@@ -296,25 +317,49 @@ class TextElement extends Element {
   @override
   int get approxBytes => 200 + text.length * 2;
 
-  TextElement copyWith({String? text, double? fontSize, int? color, TextAlignment? align, double? width, double? height, int? Function()? background, Frame? frame, bool? locked, String? Function()? name, List<ResourceRef>? refs}) =>
+  TextElement copyWith({
+    String? id,
+    String? text,
+    String? fontFamily,
+    double? fontSize,
+    int? fontWeight,
+    bool? italic,
+    int? color,
+    TextAlignment? align,
+    double? lineHeight,
+    double? padding,
+    double? width,
+    double? height,
+    bool? autoHeight,
+    int? Function()? background,
+    double? opacity,
+    Frame? frame,
+    bool? locked,
+    String? Function()? name,
+    List<ResourceRef>? refs,
+    Map<String, Object?>? extra,
+  }) =>
       TextElement(
-        id: id,
+        id: id ?? this.id,
         text: text ?? this.text,
-        fontFamily: fontFamily,
+        fontFamily: fontFamily ?? this.fontFamily,
         fontSize: fontSize ?? this.fontSize,
+        fontWeight: fontWeight ?? this.fontWeight,
+        italic: italic ?? this.italic,
         color: color ?? this.color,
         align: align ?? this.align,
+        lineHeight: lineHeight ?? this.lineHeight,
+        padding: padding ?? this.padding,
         width: width ?? this.width,
         height: height ?? this.height,
+        autoHeight: autoHeight ?? this.autoHeight,
         background: background == null ? this.background : background(),
-        bold: bold,
-        italic: italic,
-        opacity: opacity,
+        opacity: opacity ?? this.opacity,
         frame: frame ?? this.frame,
         locked: locked ?? this.locked,
         name: name == null ? this.name : name(),
         refs: refs ?? this.refs,
-        extra: extra,
+        extra: extra ?? this.extra,
       );
 
   @override
@@ -327,6 +372,8 @@ class TextElement extends Element {
   TextElement withRefs(List<ResourceRef> r) => copyWith(refs: r);
 }
 
+/// A sticky note: a colored square with an optional bold title and body text, inset by [padding]. Fixed size; text that
+/// does not fit is clipped (and flagged by the editor), never deleted.
 class StickyNoteElement extends Element {
   const StickyNoteElement({
     required super.id,
@@ -336,7 +383,12 @@ class StickyNoteElement extends Element {
     this.textColor = 0xFF222222,
     this.width = 180,
     this.height = 180,
+    this.fontFamily = 'default',
     this.fontSize = 16,
+    this.fontWeight = 400,
+    this.align = TextAlignment.start,
+    this.lineHeight = 1.3,
+    this.padding = 12,
     this.tags = const [],
     super.frame,
     super.locked,
@@ -348,7 +400,15 @@ class StickyNoteElement extends Element {
   final String text;
   final String? title;
   final int color, textColor;
-  final double width, height, fontSize;
+  final double width, height;
+  final String fontFamily;
+  final double fontSize;
+  final int fontWeight;
+  final TextAlignment align;
+  final double lineHeight;
+
+  /// Inset of the text area inside the note, on every side.
+  final double padding;
   final List<String> tags;
 
   @override
@@ -360,22 +420,47 @@ class StickyNoteElement extends Element {
   @override
   int get approxBytes => 250 + text.length * 2;
 
-  StickyNoteElement copyWith({String? text, String? Function()? title, int? color, double? width, double? height, List<String>? tags, Frame? frame, bool? locked, String? Function()? name, List<ResourceRef>? refs}) =>
+  StickyNoteElement copyWith({
+    String? id,
+    String? text,
+    String? Function()? title,
+    int? color,
+    int? textColor,
+    double? width,
+    double? height,
+    String? fontFamily,
+    double? fontSize,
+    int? fontWeight,
+    TextAlignment? align,
+    double? lineHeight,
+    double? padding,
+    List<String>? tags,
+    Frame? frame,
+    bool? locked,
+    String? Function()? name,
+    List<ResourceRef>? refs,
+    Map<String, Object?>? extra,
+  }) =>
       StickyNoteElement(
-        id: id,
+        id: id ?? this.id,
         text: text ?? this.text,
         title: title == null ? this.title : title(),
         color: color ?? this.color,
-        textColor: textColor,
+        textColor: textColor ?? this.textColor,
         width: width ?? this.width,
         height: height ?? this.height,
-        fontSize: fontSize,
+        fontFamily: fontFamily ?? this.fontFamily,
+        fontSize: fontSize ?? this.fontSize,
+        fontWeight: fontWeight ?? this.fontWeight,
+        align: align ?? this.align,
+        lineHeight: lineHeight ?? this.lineHeight,
+        padding: padding ?? this.padding,
         tags: tags ?? this.tags,
         frame: frame ?? this.frame,
         locked: locked ?? this.locked,
         name: name == null ? this.name : name(),
         refs: refs ?? this.refs,
-        extra: extra,
+        extra: extra ?? this.extra,
       );
 
   @override
@@ -387,7 +472,6 @@ class StickyNoteElement extends Element {
   @override
   StickyNoteElement withRefs(List<ResourceRef> r) => copyWith(refs: r);
 }
-
 class ImageElement extends Element {
   const ImageElement({
     required super.id,

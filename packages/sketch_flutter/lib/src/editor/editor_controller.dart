@@ -10,9 +10,10 @@ import '../flutter_sink.dart';
 import '../gesture_proxy.dart';
 import '../layered_cache.dart';
 import '../scene_painter.dart';
+import '../text_layout.dart';
 import 'selection_handles.dart';
 
-enum SketchTool { pen, eraser, select, pan, shape }
+enum SketchTool { pen, eraser, select, pan, shape, text, sticky }
 
 /// Two ways of using the same scene: Sketch (pen first) and Whiteboard (select first, shapes and objects). The mode
 /// changes defaults and the tool bar, never the data.
@@ -75,6 +76,24 @@ class ShapeSettings {
   int? fillColor(int color) => switch (fill) { ShapeFill.none => null, ShapeFill.light => (color & 0x00FFFFFF) | 0x33000000, ShapeFill.solid => color };
 }
 
+/// Defaults for new text boxes and sticky notes. Sizes are in **document** units (a font size is a property of the
+/// document, unlike brush and stroke widths, which follow the screen). Color comes from the brush.
+@immutable
+class TextSettings {
+  const TextSettings({this.fontSize = 20, this.fontWeight = 400, this.align = se.TextAlignment.start, this.stickyColor = 0xFFFFE08A});
+  final double fontSize;
+  final int fontWeight;
+  final se.TextAlignment align;
+  final int stickyColor;
+
+  TextSettings copyWith({double? fontSize, int? fontWeight, se.TextAlignment? align, int? stickyColor}) => TextSettings(
+        fontSize: fontSize ?? this.fontSize,
+        fontWeight: fontWeight ?? this.fontWeight,
+        align: align ?? this.align,
+        stickyColor: stickyColor ?? this.stickyColor,
+      );
+}
+
 /// Why an action did nothing. Shown to the user; never thrown.
 class EditorNotice {
   const EditorNotice(this.message, {this.isError = false});
@@ -82,7 +101,7 @@ class EditorNotice {
   final bool isError;
 }
 
-enum _Gesture { none, drawing, erasing, marquee, dragging, panning, creatingShape, resizing, rotating }
+enum _Gesture { none, drawing, erasing, marquee, dragging, panning, creatingShape, creatingText, resizing, rotating }
 
 /// State and behavior of the editor, independent of any widget. A [SketchCanvas] shows it and feeds it pointer events;
 /// a host application owns persistence and passes documents in and out.
@@ -141,6 +160,7 @@ class SketchEditorController extends ChangeNotifier {
     _gesture = _Gesture.none;
     _recorder = null;
     _preview = null;
+    _clearEditing();
     _arbiter = se.PointerArbiter(_arbitration);
     cache.invalidate();
     paths = PathCache();
@@ -148,8 +168,12 @@ class SketchEditorController extends ChangeNotifier {
     _bumpScene();
   }
 
-  /// The document as it should be saved now (scene and metadata, updatedAt set to now).
-  se.SketchDocument snapshot() => _document.copyWith(scene: scene, updatedAt: DateTime.now().toUtc());
+  /// The document as it should be saved now (scene and metadata, updatedAt set to now). A text edit in progress is
+  /// committed first, so an autosave never loses typed text.
+  se.SketchDocument snapshot() {
+    if (isEditingText) commitTextEdit();
+    return _document.copyWith(scene: scene, updatedAt: DateTime.now().toUtc());
+  }
 
   /// Encodes [snapshot] in the provisional SKCH container.
   Uint8List encode() => se.encodeDocumentBinary(snapshot());
@@ -252,6 +276,7 @@ class SketchEditorController extends ChangeNotifier {
   String get activeLayerId => _activeLayerId;
 
   set tool(SketchTool t) {
+    if (isEditingText) commitTextEdit();
     if (_gesture != _Gesture.none) cancelGesture();
     _tool = t;
     if (t != SketchTool.select) _selection.clear();
@@ -398,8 +423,8 @@ class SketchEditorController extends ChangeNotifier {
   // ---------------------------------------------------------------------------------------------------------------
   // History
 
-  bool get canUndo => history.canUndo && _gesture == _Gesture.none;
-  bool get canRedo => history.canRedo && _gesture == _Gesture.none;
+  bool get canUndo => history.canUndo && _gesture == _Gesture.none && !isEditingText;
+  bool get canRedo => history.canRedo && _gesture == _Gesture.none && !isEditingText;
 
   void undo() {
     if (!canUndo) return;
@@ -459,6 +484,7 @@ class SketchEditorController extends ChangeNotifier {
   HandleHit? _handle;
   SelectionFrame? _handleFrame;
   se.ShapeElement? _creating;
+  String? _pressHit;
 
   /// Document-space samples of the stroke being drawn (empty when none).
   List<se.StrokeSample> get liveSamples => _gesture == _Gesture.drawing ? (_recorder?.documentSamples ?? const []) : const [];
@@ -484,6 +510,7 @@ class SketchEditorController extends ChangeNotifier {
   String lastInputDecision = '';
 
   void handlePointer(se.PointerSample s) {
+    if (_routeWhileEditing(s)) return;
     for (final a in _arbiter.handle(s)) {
       lastInputDecision = a.toString();
       switch (a.type) {
@@ -561,6 +588,15 @@ class SketchEditorController extends ChangeNotifier {
         _strokeScale = _view.scale;
         _creating = _shapeAt(doc);
         _bumpOverlay();
+      case SketchTool.text:
+      case SketchTool.sticky:
+        final problem = _drawableLayerProblem();
+        if (problem != null) {
+          _notice(EditorNotice(problem, isError: true));
+          _gesture = _Gesture.none;
+          return;
+        }
+        _gesture = _Gesture.creatingText;
       case SketchTool.eraser:
         _gesture = _Gesture.erasing;
         history.begin('Erase');
@@ -568,7 +604,7 @@ class SketchEditorController extends ChangeNotifier {
       case SketchTool.select:
         // Handles first (screen-space hit), then elements, then empty space (marquee).
         final frame = selectionFrame;
-        final hit = frame?.hitHandle(_view, s.x, s.y, touch: s.kind == se.InputKind.touch || s.kind == se.InputKind.stylus);
+        final hit = frame?.hitHandle(_view, s.x, s.y, touch: s.kind == se.InputKind.touch || s.kind == se.InputKind.stylus, viewport: _viewport);
         if (hit != null && frame != null) {
           _handle = hit;
           _handleFrame = frame;
@@ -578,6 +614,25 @@ class SketchEditorController extends ChangeNotifier {
           return;
         }
         final id = se.SceneHitTester(scene).hitPoint(doc.$1, doc.$2, radius: 6 / _view.scale);
+        if (id != null && _isDoubleTap(id, s)) {
+          // Double tap on a text box or sticky note: edit its text.
+          _gesture = _Gesture.none;
+          // The rest of this pointer still goes through the arbiter (it saw the down) and does nothing.
+          beginTextEdit(id);
+          return;
+        }
+        if (frame != null && frame.contains(doc.$1, doc.$2, tolerance: 4 / _view.scale) && (id == null || !_selection.contains(id))) {
+          // A press inside the selection's frame drags the selection, even where another element is on top (that one is
+          // selected instead if the pointer is released without moving).
+          _pressHit = id;
+          _dragIds = _editable.toSet();
+          _gesture = _dragIds.isEmpty ? _Gesture.none : _Gesture.dragging;
+          _dragDx = 0;
+          _dragDy = 0;
+          _bumpOverlay();
+          return;
+        }
+        _pressHit = null;
         if (id != null) {
           if (!_selection.contains(id)) {
             _selection
@@ -629,6 +684,8 @@ class SketchEditorController extends ChangeNotifier {
       case _Gesture.creatingShape:
         _creating = _shapeAt(doc);
         _bumpOverlay();
+      case _Gesture.creatingText:
+        break;
       case _Gesture.erasing:
         _eraseAt(_lastDoc ?? doc, doc);
       case _Gesture.marquee:
@@ -664,8 +721,9 @@ class SketchEditorController extends ChangeNotifier {
       final op = _gesture == _Gesture.rotating
           ? f.rotateOp(scene, h, _gestureStartDoc!, doc, snap: constrain)
           : f.resizeOp(scene, h, _grabbed(f, h, doc), proportional: constrain);
-      _previewOp = op;
-      _preview = op?.apply(scene).scene;
+      final fitted = op == null ? null : _refitText(op, h, f.oriented);
+      _previewOp = fitted;
+      _preview = fitted?.apply(scene).scene;
     } on se.OperationRejected {
       // e.g. the box would flip: keep the last valid preview
     }
@@ -718,6 +776,9 @@ class SketchEditorController extends ChangeNotifier {
           }
         }
         _bumpOverlay();
+      case _Gesture.creatingText:
+        _gesture = _Gesture.none;
+        _finishTextTap(s);
       case _Gesture.erasing:
         _gesture = _Gesture.none;
         history.end();
@@ -744,9 +805,12 @@ class SketchEditorController extends ChangeNotifier {
         _dragDy = 0;
         if (moved && ids.isNotEmpty) {
           _apply(se.Edits.translate(scene, ids, dx, dy));
+        } else if (_pressHit != null && !_selection.contains(_pressHit)) {
+          select([_pressHit!]);
         } else {
           _bumpScene();
         }
+        _pressHit = null;
         _bumpOverlay();
       case _Gesture.resizing:
       case _Gesture.rotating:
@@ -801,6 +865,325 @@ class SketchEditorController extends ChangeNotifier {
     _bumpScene();
     _bumpLive();
     _bumpOverlay();
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Text boxes and sticky notes (ADR-0012)
+  //
+  // An editing session shows a preview scene with the element as typed; nothing reaches the history until the session
+  // ends, and then exactly one operation does (add, replace or remove). The text field itself lives in the canvas
+  // widget; it reports every change through [updateEditingText].
+
+  TextSettings _textSettings = const TextSettings();
+  TextSettings get textSettings => _textSettings;
+  set textSettings(TextSettings s) {
+    _textSettings = s;
+    notifyListeners();
+  }
+
+  se.Element? _editEl;
+  se.Element? _editOriginal;
+  bool _editIsNew = false;
+  int _editSession = 0;
+  final Set<int> _editorPointers = {}, _swallowed = {};
+  (String, int, double, double)? _lastTap;
+
+  bool get isEditingText => _editEl != null;
+
+  /// The element being edited, with the text typed so far (not yet in the scene's history).
+  se.Element? get editingElement => _editEl;
+
+  /// Changes whenever a new editing session starts, so a text field knows to reset.
+  int get editingSession => _editSession;
+
+  /// The text of the field being edited: the body of a sticky note, the whole text of a text box.
+  String get editingText => switch (_editEl) { se.TextElement(:final text) => text, se.StickyNoteElement(:final text) => text, _ => '' };
+
+  /// The run the text field must overlay: same box, padding and style as the renderer draws.
+  se.TextRun? get editingRun => switch (_editEl) {
+        final se.TextElement e => se.textRunOf(e),
+        final se.StickyNoteElement e => se.stickyTextRuns(e).last,
+        _ => null,
+      };
+
+  /// Height a text box needs for its text at its width: whole lines (each `fontSize x lineHeight`) plus padding.
+  static double fitTextHeight(se.TextElement e) {
+    final run = se.textRunOf(e);
+    final h = const FlutterTextLayouter().layout(e.text.isEmpty ? ' ' : e.text, run.style, run.innerWidth).height;
+    return math.max(h, e.fontSize * e.lineHeight) + 2 * e.padding;
+  }
+
+  /// True when the text no longer fits the element's box (it is clipped, never deleted; the overlay marks it).
+  static bool textOverflows(se.Element e) {
+    final run = switch (e) { final se.TextElement t => se.textRunOf(t), final se.StickyNoteElement n => se.stickyTextRuns(n).last, _ => null };
+    if (run == null || run.text.isEmpty) return false;
+    return const FlutterTextLayouter().layout(run.text, run.style, run.innerWidth).overflows(run.height - 2 * run.padding);
+  }
+
+  se.Element _fitted(se.Element e) => e is se.TextElement && e.autoHeight ? e.copyWith(height: fitTextHeight(e)) : e;
+
+  /// Starts editing the text of [id] (a text box or sticky note that is not locked). Returns false if it cannot.
+  bool beginTextEdit(String id) {
+    final e = scene.element(id);
+    if (e is! se.TextElement && e is! se.StickyNoteElement) return false;
+    if (e!.locked || _layerOf(id) == null || (scene.layerById(_layerOf(id)!)?.locked ?? true)) {
+      _notice(const EditorNotice('This element is locked.', isError: true));
+      return false;
+    }
+    if (isEditingText) commitTextEdit();
+    if (_gesture != _Gesture.none) cancelGesture();
+    _selection
+      ..clear()
+      ..add(id);
+    _editOriginal = e;
+    _editIsNew = false;
+    _editEl = e;
+    _editSession++;
+    _refreshEditPreview();
+    _selectionChanged();
+    notifyListeners();
+    return true;
+  }
+
+  void _beginNew(se.Element e) {
+    _editOriginal = null;
+    _editIsNew = true;
+    _editEl = _fitted(e);
+    _editSession++;
+    _selection.clear();
+    _refreshEditPreview();
+    _selectionChanged();
+    notifyListeners();
+  }
+
+  /// Creates a text box at document point ([x], [y]) (its top-left) and starts editing it. [width] defaults to twelve
+  /// times the font size.
+  void startNewText(double x, double y, {double? width}) {
+    final ts = _textSettings;
+    _beginNew(se.TextElement(
+      id: newId('text'),
+      text: '',
+      fontSize: ts.fontSize,
+      fontWeight: ts.fontWeight,
+      align: ts.align,
+      color: _brush.color,
+      padding: 4,
+      width: math.max(width ?? ts.fontSize * 12, ts.fontSize * 2),
+      height: ts.fontSize * 1.25 + 8,
+      autoHeight: true,
+      frame: se.Frame(x, y),
+    ));
+  }
+
+  /// Creates a sticky note centred on document point ([x], [y]) and starts editing it.
+  void startNewSticky(double x, double y) {
+    final ts = _textSettings;
+    const size = 200.0;
+    _beginNew(se.StickyNoteElement(
+      id: newId('note'),
+      text: '',
+      color: ts.stickyColor,
+      fontSize: ts.fontSize <= 24 ? 18 : ts.fontSize,
+      fontWeight: ts.fontWeight,
+      align: ts.align,
+      width: size,
+      height: size,
+      frame: se.Frame(x - size / 2, y - size / 2),
+    ));
+  }
+
+  /// The text field changed. Updates the preview only; nothing is committed.
+  void updateEditingText(String text) {
+    final e = _editEl;
+    if (e == null || text == editingText) return;
+    _editEl = _fitted(switch (e) { final se.TextElement t => t.copyWith(text: text), final se.StickyNoteElement n => n.copyWith(text: text), _ => e });
+    _refreshEditPreview();
+  }
+
+  void _refreshEditPreview() {
+    final e = _editEl;
+    if (e == null) return;
+    try {
+      _preview = (_editIsNew ? se.Edits.add(_activeLayerId, e) : se.ReplaceElement(e, opLabel: 'Edit text')).apply(scene).scene;
+    } on se.OperationRejected catch (err) {
+      _notice(EditorNotice(err.message, isError: true));
+    }
+    _bumpScene(keepCache: true);
+    _bumpOverlay();
+  }
+
+  /// Ends the editing session with one undoable operation: a new text box with text is added (an empty one is
+  /// discarded), an edited one is replaced, and a text box edited down to nothing is removed. Sticky notes are kept
+  /// even when empty.
+  void commitTextEdit() {
+    final e = _editEl;
+    if (e == null) return;
+    final isNew = _editIsNew, original = _editOriginal;
+    _clearEditing();
+    final empty = e is se.TextElement && e.text.trim().isEmpty;
+    if (isNew) {
+      if (!empty && _apply(se.Edits.add(_activeLayerId, e))) select([e.id]);
+    } else if (empty) {
+      _apply(se.Edits.remove(scene, [e.id]));
+    } else if (!identical(e, original)) {
+      _apply(se.ReplaceElement(e, opLabel: 'Edit text'));
+    }
+    _bumpScene();
+    _bumpOverlay();
+    notifyListeners();
+  }
+
+  /// Ends the editing session and throws away what was typed.
+  void cancelTextEdit() {
+    if (!isEditingText) return;
+    _clearEditing();
+    _bumpScene();
+    _bumpOverlay();
+    notifyListeners();
+  }
+
+  void _clearEditing() {
+    if (_editEl != null) _preview = null;
+    _editEl = null;
+    _editOriginal = null;
+    _editIsNew = false;
+    _editorPointers.clear();
+  }
+
+  /// While a text field is open, pointers on its element belong to the field; a pointer down anywhere else ends the
+  /// edit and is swallowed until it is released, so it does not also start a stroke or a selection. Returns true when
+  /// [s] must not reach the arbiter.
+  bool _routeWhileEditing(se.PointerSample s) {
+    final done = s.phase == se.PointerPhase.up || s.phase == se.PointerPhase.cancel;
+    if (_swallowed.contains(s.id)) {
+      if (done) _swallowed.remove(s.id);
+      return true;
+    }
+    if (_editorPointers.contains(s.id)) {
+      if (done) _editorPointers.remove(s.id);
+      return true;
+    }
+    final e = _editEl;
+    if (e == null || s.phase != se.PointerPhase.down) return false;
+    final doc = _view.toDocument(s.x, s.y);
+    final inv = (_preview ?? scene).documentAffine(e.id).invert();
+    final local = inv?.apply(doc.$1, doc.$2);
+    final b = e.localBounds;
+    if (local != null && b != null && b.containsPoint(local.$1, local.$2)) {
+      _editorPointers.add(s.id);
+      return true;
+    }
+    commitTextEdit();
+    _swallowed.add(s.id);
+    return true;
+  }
+
+  bool _isDoubleTap(String id, se.PointerSample s) {
+    final e = scene.element(id);
+    final last = _lastTap;
+    _lastTap = (id, s.tMicros, s.x, s.y);
+    if (e is! se.TextElement && e is! se.StickyNoteElement) return false;
+    if (last == null || last.$1 != id) return false;
+    final dt = s.tMicros - last.$2;
+    final dx = s.x - last.$3, dy = s.y - last.$4;
+    return dt >= 0 && dt < 500000 && dx * dx + dy * dy < 15 * 15;
+  }
+
+  /// End of a tap or drag with the text or sticky tool. A tap on an existing text box or note edits it; otherwise a
+  /// new one is created (a drag with the text tool sets the box width).
+  void _finishTextTap(se.PointerSample s) {
+    final start = _gestureStartDoc!;
+    final end = _view.toDocument(s.x, s.y);
+    final hit = se.SceneHitTester(scene).hitPoint(start.$1, start.$2, radius: 4 / _view.scale);
+    final he = hit == null ? null : scene.element(hit);
+    if (he is se.TextElement || he is se.StickyNoteElement) {
+      beginTextEdit(hit!);
+      return;
+    }
+    if (_tool == SketchTool.sticky) {
+      startNewSticky(end.$1, end.$2);
+      return;
+    }
+    final dragW = (end.$1 - start.$1).abs();
+    final dragged = dragW * _view.scale >= 8;
+    // A tap puts the first line's middle at the pointer; a drag starts the box at the drag's top-left.
+    final lineMid = _textSettings.fontSize * 1.25 / 2 + 4;
+    startNewText(dragged ? math.min(start.$1, end.$1) : start.$1, dragged ? math.min(start.$2, end.$2) : start.$2 - lineMid, width: dragged ? dragW : null);
+  }
+
+  /// Changes text style: of the text being edited (kept in the same session), otherwise of every selected text box and
+  /// sticky note (one undo step). Also becomes the default for new text.
+  void setTextStyle({double? fontSize, int? fontWeight, se.TextAlignment? align, int? color}) {
+    _textSettings = _textSettings.copyWith(fontSize: fontSize, fontWeight: fontWeight, align: align);
+    se.Element restyle(se.Element e) => _fitted(switch (e) {
+          final se.TextElement t => t.copyWith(fontSize: fontSize, fontWeight: fontWeight, align: align, color: color),
+          final se.StickyNoteElement n => n.copyWith(fontSize: fontSize, fontWeight: fontWeight, align: align, textColor: color),
+          _ => e,
+        });
+    final e = _editEl;
+    if (e != null) {
+      _editEl = restyle(e);
+      _refreshEditPreview();
+      notifyListeners();
+      return;
+    }
+    final ops = <se.Operation>[
+      for (final id in _editable)
+        if (scene.element(id) case final el? when el is se.TextElement || el is se.StickyNoteElement) se.ReplaceElement(restyle(el), opLabel: 'Text style'),
+    ];
+    if (ops.isNotEmpty) _apply(se.Batch('Text style', ops));
+    notifyListeners();
+  }
+
+  /// Background color of new sticky notes and of the selected (or edited) ones.
+  void setStickyColor(int color) {
+    _textSettings = _textSettings.copyWith(stickyColor: color);
+    final e = _editEl;
+    if (e is se.StickyNoteElement) {
+      _editEl = e.copyWith(color: color);
+      _refreshEditPreview();
+      notifyListeners();
+      return;
+    }
+    final ops = <se.Operation>[
+      for (final id in _editable)
+        if (scene.element(id) case final se.StickyNoteElement n) se.ReplaceElement(n.copyWith(color: color), opLabel: 'Note color'),
+    ];
+    if (ops.isNotEmpty) _apply(se.Batch('Note color', ops));
+    notifyListeners();
+  }
+
+  /// Text style of the edited element, or of the first selected text, for the tool bar.
+  (double, int, se.TextAlignment)? get selectedTextStyle {
+    se.Element? e = _editEl;
+    if (e == null) {
+      for (final id in _selection) {
+        final el = scene.element(id);
+        if (el is se.TextElement || el is se.StickyNoteElement) {
+          e = el;
+          break;
+        }
+      }
+    }
+    return switch (e) {
+      final se.TextElement t => (t.fontSize, t.fontWeight, t.align),
+      final se.StickyNoteElement n => (n.fontSize, n.fontWeight, n.align),
+      _ => null,
+    };
+  }
+
+  /// Text boxes in auto-height mode keep fitting their text when a transform changes their width or font size. A
+  /// handle that changes the height of a single text box switches auto height off (the user chose a height).
+  se.Operation _refitText(se.Operation op, HandleHit? h, bool single) {
+    if (op is se.Batch) return se.Batch(op.label, [for (final o in op.ops) _refitText(o, h, single)]);
+    if (op is se.ReplaceElement) {
+      final e = op.element;
+      if (e is se.TextElement && e.autoHeight) {
+        final manual = single && h != null && !h.isRotation && h.hy != 0 && !(constrain && h.isCorner);
+        return se.ReplaceElement(manual ? e.copyWith(autoHeight: false) : e.copyWith(height: fitTextHeight(e)), opLabel: op.opLabel);
+      }
+    }
+    return op;
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -930,13 +1313,25 @@ class SketchEditorController extends ChangeNotifier {
     return _captureIfNeeded();
   }
 
-  Future<void> _captureIfNeeded() async {
-    if (_capturing) return;
-    final (lo, hi) = _desiredSplit();
+  /// True when the cache holds a sharp bitmap of the current scene and view, with the selection inside its live range:
+  /// nothing is left to capture.
+  bool get cacheUpToDate {
     final st = cache.stateFor(scene);
     final selectionLive = _selectionIndices().every((i) => st != null && i >= st.liveStart && i < st.liveEnd);
-    final ok = st != null && cache.isSharpAt(_view) && selectionLive && st.liveCount <= cache.maxLive ~/ 2;
-    if (ok) return;
+    return st != null && cache.isSharpAt(_view) && selectionLive && st.liveCount <= cache.maxLive ~/ 2;
+  }
+
+  bool _captureAgain = false;
+
+  Future<void> _captureIfNeeded() async {
+    if (_capturing) {
+      // A request made while a capture runs is not dropped: it is re-evaluated when that capture ends.
+      _captureAgain = true;
+      return;
+    }
+    _captureAgain = false;
+    final (lo, hi) = _desiredSplit();
+    if (cacheUpToDate) return;
     final servingNow = cache.canServe(scene, _view, _viewport, _pixelRatio);
     _capturing = true;
     try {
@@ -954,7 +1349,10 @@ class SketchEditorController extends ChangeNotifier {
     } finally {
       _capturing = false;
     }
-    if (!_disposed) committedTick.value++;
+    if (_disposed) return;
+    committedTick.value++;
+    // The view, scene or selection changed while capturing (a request arrived meanwhile): look again.
+    if (_captureAgain) _scheduleCapture();
   }
 
   bool _disposed = false;
@@ -1032,7 +1430,21 @@ class OverlayPainter extends CustomPainter {
     final f = c.selectionFrame;
     if (f != null) {
       final (dx, dy) = c.dragging ? c.dragOffset : (0.0, 0.0);
-      f.paint(canvas, v, accent, dx: dx, dy: dy, showHandles: !c.dragging);
+      f.paint(canvas, v, accent, dx: dx, dy: dy, showHandles: !c.dragging && !c.isEditingText, viewport: size);
+      // Overflow marker: the text of this box or note does not fit and is clipped (it is kept, not lost).
+      if (f.ids.length == 1 && !c.dragging) {
+        final el = c.committedScene.element(f.ids.single);
+        if (el != null && SketchEditorController.textOverflows(el)) {
+          final (bx, by) = f.pointAt(0, 1);
+          final (sx, sy) = v.toScreen(bx, by);
+          final at = ui.Offset(sx, sy + 12);
+          canvas.drawCircle(at, 8, ui.Paint()..color = const ui.Color(0xFFB3261E));
+          final dot = ui.Paint()..color = const ui.Color(0xFFFFFFFF);
+          for (final ox in const [-3.5, 0.0, 3.5]) {
+            canvas.drawCircle(at + ui.Offset(ox, 0), 1.3, dot);
+          }
+        }
+      }
     } else {
       // Locked selections: outline only.
       final b = c.selectionBounds;

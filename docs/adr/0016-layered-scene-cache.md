@@ -65,3 +65,14 @@ Two bitmaps at most, each limited to half of the 64 MB budget: 12.1 MB total on 
 3. Recapture at idle, 250 ms after a change outside the live range or a view change; at most once per change.
 4. Never tile-batch or reorder; correctness is checked by the pixel tests above.
 5. Next: the overview bitmap for deep zoom-out (requires measurement), and Android measurements.
+
+## Owner decision on the overview bitmap (S4-2 review)
+
+Deferred. The overview bitmap is not implemented until S4-2 has produced a new full-editor, mixed-scene baseline covering:
+
+- deep zoom-out and the return to a stationary view;
+- large scenes with many strokes, and mixed scenes with shapes, text and sticky notes;
+- memory;
+- cache generation and invalidation counts.
+
+Another cache layer is added only if that evidence shows a meaningful user-visible benefit. The cache keeps its extension point: `canServe` already refuses a view it cannot serve, and a second bitmap would be consulted there.

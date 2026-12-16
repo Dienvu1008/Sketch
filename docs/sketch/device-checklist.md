@@ -93,3 +93,18 @@ Also check:
 - Leaving the editor with unsaved changes asks whether to save.
 
 Copy the whole `diagnostics` folder to the PC (`adb pull /sdcard/Android/data/dev.sketch.sketch_example/files/Sketch/diagnostics`) and add it under `docs/sketch/device-results/note10plus/`. Please also write down by hand: Android and One UI version, and whether the S Pen side button was used.
+
+# S4-2 build: shapes, text and sticky notes (steps 14 to 19)
+
+APK: `example/build/app/outputs/flutter-apk/app-profile.apk`, rebuilt for S4-2 (68.8 MB profile build; exports show app version `0.4.0+4 (S4-2)` and commit `90324b4-uncommitted-S4-2`). It replaces the S3 APK; steps 7 to 13 still apply to it. Open **Sketch and whiteboard editor**. Nothing below has been tried on Android.
+
+| Step | What to do | What to note |
+|---|---|---|
+| 14 Shapes and handles | Whiteboard mode (toolbar mode button). Draw each shape, then resize, rotate and move it with the S Pen (a finger pans; it does not select). Select a shape at the very top of the screen | Are handles easy to hit with the pen? Is the rotation handle reachable when the shape touches the top edge (it should move below the shape)? |
+| 15 Text with the S Pen and keyboard | Text tool, tap, type with the Samsung keyboard in Vietnamese (Telex or VNI), including tone marks, then tap outside | Are composed letters (for example ư, ặ, ế) correct while typing and after committing? Does the caret stay on the text? Note any lag |
+| 16 Handwriting input | If Samsung handwriting-to-text appears in the text field, try it once | Does it insert text, and is anything lost? |
+| 17 Sticky notes | Sticky tool, tap, type several lines until the text overflows, change color and font size from the toolbar | Is the overflow marker visible? Is the text readable at 100 % and 50 % zoom? |
+| 18 Save, reopen, wrap | Save a document with text and notes, reopen it. If possible, open the same `.skch` on the Windows build | Do line breaks look the same on both devices (photos or screenshots)? Fallback text such as emoji may differ |
+| 19 Benchmark | Home, **Benchmark (S4-2 full editor)**, wait until it says done (about 75 s), paste the clipboard into a file. Twice | The report; temperature and battery saver state |
+
+Also check: pinch zoom with text on screen, and a double tap on a note with the S Pen (it should start editing). A finger pans and never selects (S3 arbitration), so text and notes are created and edited with the pen; note whether that is acceptable.

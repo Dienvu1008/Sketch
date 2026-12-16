@@ -16,3 +16,20 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+
+# Bundled default font (ADR-0017: OFL-1.1 font-asset category). Upstream files, unchanged; see assets/fonts/noto_sans/FONTS.md.
+# Apps that depend on this package get the family as "packages/sketch_flutter/Noto Sans".
+flutter:
+  assets:
+    - assets/fonts/noto_sans/OFL.txt
+  fonts:
+    - family: Noto Sans
+      fonts:
+        - asset: assets/fonts/noto_sans/NotoSans-Regular.ttf
+        - asset: assets/fonts/noto_sans/NotoSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/noto_sans/NotoSans-Italic.ttf
+          style: italic
+        - asset: assets/fonts/noto_sans/NotoSans-BoldItalic.ttf
+          weight: 700
+          style: italic

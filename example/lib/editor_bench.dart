@@ -1,0 +1,382 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:sketch_engine/sketch_engine.dart' as se;
+import 'package:sketch_flutter/sketch_flutter.dart';
+
+import 'bench.dart' show summarize;
+
+// Full-editor benchmark (S4-2): the real SketchCanvas, toolbar and controller (layered cache on, default config), driven
+// by synthetic pointer events through Flutter's gesture binding, on mixed scenes with strokes, shapes, text boxes and
+// sticky notes. Reproducible: deterministic scenes, fixed scripts and durations.
+//
+//   flutter build windows --profile --dart-define=AUTO=bench --dart-define=SUITE=editor --dart-define=OUT=D:/path/result.json
+
+double? _r(double v, [int d = 2]) => v.isFinite ? double.parse(v.toStringAsFixed(d)) : null;
+
+const _words = [
+  'Kế hoạch tuần tới',
+  'Ý tưởng: gom nhóm công việc theo mức ưu tiên',
+  'Plan the sprint: tasks, owners, dates',
+  'Ghi chú họp\n- quyết định API\n- xem lại định dạng lưu trữ',
+  'Đường đi tới mục tiêu',
+  'Follow up with the team about the next step',
+];
+
+/// Mixed editor scene: about 80 % strokes (30 % at half opacity), 8 % shapes, 7 % text boxes (one to three lines,
+/// Vietnamese and English, some bold or rotated), 5 % sticky notes. [dense] packs everything into a quarter of the area.
+se.Scene editorScene(int n, {bool dense = false, int seed = 5}) {
+  final rng = math.Random(seed);
+  final side = sideOf(n, dense: dense);
+  final ids = <String>[];
+  final els = <String, se.Element>{};
+  const colors = [0xFF1B1B1B, 0xFFB3261E, 0xFF1E5AA8, 0xFF188038, 0xFFF9AB00];
+  for (var i = 0; i < n; i++) {
+    final x = rng.nextDouble() * side, y = rng.nextDouble() * side;
+    final k = rng.nextDouble();
+    se.Element e;
+    if (k < 0.80) {
+      final pts = <se.StrokeSample>[];
+      var px = 0.0, py = 0.0, h = rng.nextDouble() * 6.28, c = 0.0;
+      final len = 40 + rng.nextInt(120);
+      for (var j = 0; j < len; j++) {
+        pts.add(se.StrokeSample(px, py, j * 8333, pressure: 0.2 + 0.7 * math.sin(math.pi * j / len)));
+        c = (c + (rng.nextDouble() - 0.5) * 0.05).clamp(-0.2, 0.2);
+        h += c;
+        px += math.cos(h) * 2.5;
+        py += math.sin(h) * 2.5;
+      }
+      e = se.InkStrokeElement(id: 'e$i', ink: se.InkData.fromSamples(pts), brush: se.BrushConfig(width: 2 + rng.nextDouble() * 4), color: colors[i % 5], opacity: rng.nextDouble() < 0.3 ? 0.5 : 1, frame: se.Frame(x, y));
+    } else if (k < 0.88) {
+      e = se.ShapeElement(id: 'e$i', kind: se.ShapeKind.values[rng.nextInt(4)], width: 40 + rng.nextDouble() * 120, height: 30 + rng.nextDouble() * 90, fill: rng.nextBool() ? 0x803D5AFE : 0xFFFFE08A, stroke: 0xFF202020, frame: se.Frame(x, y, rng.nextDouble() < 0.2 ? rng.nextDouble() : 0));
+    } else if (k < 0.95) {
+      final t = se.TextElement(id: 'e$i', text: _words[i % _words.length], fontSize: 14 + rng.nextInt(3) * 4.0, fontWeight: rng.nextDouble() < 0.3 ? 700 : 400, width: 150, height: 40, padding: 4, autoHeight: true, frame: se.Frame(x, y, rng.nextDouble() < 0.15 ? (rng.nextDouble() - 0.5) * 0.6 : 0));
+      e = t.copyWith(height: SketchEditorController.fitTextHeight(t));
+    } else {
+      e = se.StickyNoteElement(id: 'e$i', title: rng.nextBool() ? 'Việc cần làm' : null, text: _words[(i + 1) % _words.length], color: const [0xFFFFE08A, 0xFFB5E3FF, 0xFFC8F2C2, 0xFFFFC1CC][i % 4], width: 160, height: 140, fontSize: 15, frame: se.Frame(x, y));
+    }
+    els[e.id] = e;
+    ids.add(e.id);
+  }
+  return se.Scene(layers: [se.Layer(id: 'layer-1', elementIds: ids)], elements: els);
+}
+
+double sideOf(int n, {bool dense = false}) => math.sqrt(n / 0.0009) * (dense ? 0.5 : 1);
+
+class EditorBenchPage extends StatefulWidget {
+  const EditorBenchPage({super.key, this.auto = false, this.outPath, this.exitWhenDone = false});
+  final bool auto;
+
+  /// Quit the process when the run is done (unattended desktop runs only).
+  final bool exitWhenDone;
+  final String? outPath;
+  @override
+  State<EditorBenchPage> createState() => _EditorBenchPageState();
+}
+
+class _EditorBenchPageState extends State<EditorBenchPage> {
+  final c = SketchEditorController(mode: EditorMode.whiteboard);
+  final _canvasKey = GlobalKey();
+  final _timings = <FrameTiming>[];
+  final _results = <Map<String, Object?>>[];
+  final _clock = Stopwatch()..start();
+  var _status = 'idle';
+  var _pointer = 1000;
+
+  @override
+  void initState() {
+    super.initState();
+    SchedulerBinding.instance.addTimingsCallback(_timings.addAll);
+    FlutterError.onError = (d) => _log('FLUTTER ERROR ${d.exceptionAsString()}');
+    if (widget.auto) WidgetsBinding.instance.addPostFrameCallback((_) => _run());
+  }
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  void _log(String m) {
+    final p = widget.outPath;
+    if (p != null) File('$p.log').writeAsStringSync('${DateTime.now().toIso8601String()} $m\n', mode: FileMode.append);
+  }
+
+  Future<void> _frame() {
+    SchedulerBinding.instance.scheduleFrame();
+    return WidgetsBinding.instance.endOfFrame;
+  }
+
+  Future<void> _settle([int ms = 400]) async {
+    final end = DateTime.now().add(Duration(milliseconds: ms));
+    while (DateTime.now().isBefore(end)) {
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+      await _frame();
+    }
+  }
+
+  Offset get _origin => (_canvasKey.currentContext!.findRenderObject()! as RenderBox).localToGlobal(Offset.zero);
+  Size get _size => c.viewport;
+
+  void _pe(PointerEvent e) => GestureBinding.instance.handlePointerEvent(e);
+  Duration get _now => _clock.elapsed;
+
+  void _down(int id, Offset p, PointerDeviceKind kind) => _pe(PointerDownEvent(pointer: id, kind: kind, position: _origin + p, pressure: 0.5, pressureMin: 0, pressureMax: 1, timeStamp: _now));
+  void _move(int id, Offset p, PointerDeviceKind kind) => _pe(PointerMoveEvent(pointer: id, kind: kind, position: _origin + p, pressure: 0.5, pressureMin: 0, pressureMax: 1, timeStamp: _now));
+  void _up(int id, Offset p, PointerDeviceKind kind) => _pe(PointerUpEvent(pointer: id, kind: kind, position: _origin + p, timeStamp: _now));
+
+  /// Drives a pointer along [path] (t in seconds -> canvas point) for [d], one move per frame.
+  Future<({int frames, double seconds})> _drag(Duration d, Offset Function(double t) path, {PointerDeviceKind kind = PointerDeviceKind.mouse}) async {
+    final id = _pointer++;
+    _down(id, path(0), kind);
+    final sw = Stopwatch()..start();
+    var f = 0;
+    while (sw.elapsed < d) {
+      await _frame();
+      _move(id, path(sw.elapsedMicroseconds / 1e6), kind);
+      f++;
+    }
+    _up(id, path(sw.elapsedMicroseconds / 1e6), kind);
+    await _frame();
+    return (frames: f, seconds: sw.elapsedMicroseconds / 1e6);
+  }
+
+  Future<({int frames, double seconds})> _drive(Duration d, void Function(double t) step) async {
+    final sw = Stopwatch()..start();
+    var f = 0;
+    while (sw.elapsed < d) {
+      step(sw.elapsedMicroseconds / 1e6);
+      await _frame();
+      f++;
+    }
+    return (frames: f, seconds: sw.elapsedMicroseconds / 1e6);
+  }
+
+  int _captures0 = 0;
+  void _reset() {
+    _timings.clear();
+    c.resetRenderStats();
+    _captures0 = c.cache.captures;
+  }
+
+  Map<String, Object?> _stats(String name, int frames, double seconds, [Map<String, Object?> extra = const {}]) {
+    final t = _timings.skip(math.min(2, math.max(0, _timings.length - 1))).toList();
+    final total = [for (final x in t) x.totalSpan.inMicroseconds / 1000.0];
+    return {
+      'scenario': name,
+      'frames': frames,
+      'fps': _r(frames / seconds, 1),
+      'totalMs': summarize(total),
+      'rasterMs': summarize([for (final x in t) x.rasterDuration.inMicroseconds / 1000.0]),
+      'buildMs': summarize([for (final x in t) x.buildDuration.inMicroseconds / 1000.0]),
+      'over13_5ms': total.where((e) => e > 13.5).length,
+      'over33ms': total.where((e) => e > 33.4).length,
+      'framesFromCache': c.proxyFrames,
+      'framesFromVector': c.vectorFrames,
+      'cacheCaptures': c.cache.captures - _captures0,
+      'cacheMB': _r(c.cache.bytes / 1048576, 1),
+      'rssMB': _r(ProcessInfo.currentRss / 1048576, 0),
+      ...extra,
+    };
+  }
+
+  /// Waits until the cache is up to date for the current view, scene and selection (capture done) and serves the view,
+  /// up to [limit]. Milliseconds, or null.
+  Future<double?> _untilSharp(Duration limit) async {
+    final sw = Stopwatch()..start();
+    while (sw.elapsed < limit) {
+      await _frame();
+      if (c.cacheUpToDate && c.shouldServeProxy()) return sw.elapsedMicroseconds / 1000;
+      await Future<void>.delayed(const Duration(milliseconds: 8));
+    }
+    return null;
+  }
+
+  Future<void> _run() async {
+    setState(() => _status = 'running');
+    final env = <String, Object?>{
+      'when': DateTime.now().toIso8601String(),
+      'os': Platform.operatingSystem,
+      'osVersion': Platform.operatingSystemVersion,
+      'cpus': Platform.numberOfProcessors,
+      'buildMode': kReleaseMode ? 'release' : (kProfileMode ? 'profile' : 'debug'),
+      'devicePixelRatio': View.of(context).devicePixelRatio,
+      'logicalSize': [_size.width, _size.height],
+      'displayRefreshHz': View.of(context).display.refreshRate,
+      'font': bundledFontFamily,
+      'cacheConfig': {'minElements': c.cache.config.minElements, 'maxBytes': c.cache.config.maxBytes, 'overscan': c.cache.config.overscan, 'maxLive': c.cache.maxLive},
+      'scene': 'editorScene: 80 % strokes (30 % at half opacity), 8 % shapes, 7 % text boxes, 5 % sticky notes; one layer',
+      'driver': 'synthetic pointer events through GestureBinding into the real SketchCanvas; one move per frame',
+    };
+    await _settle(500);
+    try {
+      for (final (n, dense) in [(2000, false), (2000, true), (10000, false)]) {
+        await _sceneSuite(n, dense);
+      }
+    } catch (e, st) {
+      _results.add({'error': '$e', 'stack': '$st'});
+      _log('ERROR $e\n$st');
+    }
+    final report = const JsonEncoder.withIndent('  ').convert({'environment': env, 'results': _results});
+    if (widget.outPath != null) File(widget.outPath!).writeAsStringSync(report);
+    setState(() => _status = 'done');
+    await Clipboard.setData(ClipboardData(text: report));
+    if (widget.exitWhenDone) exit(0);
+  }
+
+  /// The topmost element under the viewport centre of [kind] near the middle of the z-order, and a view centred on it.
+  (String, int)? _pickMidZ(se.Scene s, bool Function(se.Element) want) {
+    final order = paintOrder(s);
+    for (var k = order.length ~/ 2; k < order.length; k++) {
+      final e = order[k].element;
+      if (want(e)) return (e.id, k);
+    }
+    return null;
+  }
+
+  void _centreOn(String id, {double scale = 1}) {
+    final b = c.scene.documentBounds(id)!;
+    c.setView(se.ViewTransform(scale: scale, ox: _size.width / 2 - b.centerX * scale, oy: _size.height / 2 - b.centerY * scale));
+  }
+
+  Future<void> _sceneSuite(int n, bool dense) async {
+    final tag = 'n=$n${dense ? ' dense' : ''}';
+    _log('scene $tag');
+    final rss0 = ProcessInfo.currentRss;
+    final scene = editorScene(n, dense: dense);
+    c.load(SketchEditorController.newDocument().copyWith(scene: scene));
+    c.tool = SketchTool.select;
+    await _settle(300);
+    c.fitToContent();
+    await _settle(300);
+    final side = sideOf(n, dense: dense);
+    c.setView(se.ViewTransform(scale: 1, ox: _size.width / 2 - side / 2, oy: _size.height / 2 - side / 2));
+    _reset();
+    final firstSharp = await _untilSharp(const Duration(seconds: 6));
+    _results.add({'scenario': 'first capture $tag', 'msUntilSharp': firstSharp == null ? null : _r(firstSharp, 0), 'cacheMB': _r(c.cache.bytes / 1048576, 1), 'rssMBDelta': _r((ProcessInfo.currentRss - rss0) / 1048576, 0)});
+
+    // 1. Pan (trackpad/wheel path), cache valid.
+    _reset();
+    final v0 = c.view;
+    var r = await _drive(const Duration(seconds: 2), (t) => c.setView(v0.panned(math.cos(t * 1.6) * _size.width * 0.3, math.sin(t * 1.6) * _size.height * 0.3)));
+    c.setView(v0);
+    _results.add(_stats('pan $tag', r.frames, r.seconds));
+
+    // 2. Drag a mid-z shape (select tool, mouse), 3. resize it by a corner handle, 4. rotate it.
+    final shape = _pickMidZ(c.scene, (e) => e is se.ShapeElement && e.frame.rotation == 0);
+    if (shape != null) {
+      final (id, z) = shape;
+      _centreOn(id);
+      c.select([id]);
+      await _untilSharp(const Duration(seconds: 6));
+      final centre = Offset(_size.width / 2, _size.height / 2);
+      final hit = se.SceneHitTester(c.scene).hitPoint(c.view.toDocument(centre.dx, centre.dy).$1, c.view.toDocument(centre.dx, centre.dy).$2, radius: 6);
+      _reset();
+      r = await _drag(const Duration(seconds: 2), (t) => centre + Offset(math.sin(t * 3) * 120, math.sin(t * 2) * 60));
+      _results.add(_stats('drag mid-z selection $tag', r.frames, r.seconds, {'zIndex': z, 'zFraction': _r(z / n, 2), 'pressedOn': hit == id ? 'the selection' : 'inside the selection frame, on another element ($hit)'}));
+      // Press on an element that is not selected and drag at once: it is selected at the press, before any capture.
+      c.clearSelection();
+      await _untilSharp(const Duration(seconds: 6));
+      _reset();
+      r = await _drag(const Duration(seconds: 2), (t) => centre + Offset(math.sin(t * 3) * 120, math.sin(t * 2) * 60));
+      _results.add(_stats('press-and-drag an unselected element $tag', r.frames, r.seconds, {'pressedOn': hit}));
+      c.undo();
+      c.undo();
+      c.select([id]);
+      await _untilSharp(const Duration(seconds: 6));
+      final f = c.selectionFrame!;
+      final (bx, by) = c.view.toScreen(f.pointAt(1, 1).$1, f.pointAt(1, 1).$2);
+      _reset();
+      r = await _drag(const Duration(seconds: 2), (t) => Offset(bx, by) + Offset(math.sin(t * 3) * 60, math.sin(t * 3) * 40));
+      _results.add(_stats('resize handle mid-z $tag', r.frames, r.seconds, {'zIndex': z, 'handleHit': c.canUndo}));
+      await _untilSharp(const Duration(seconds: 6));
+      final f2 = c.selectionFrame!;
+      final (rx, ry) = f2.rotationHandleScreen(c.view, viewport: _size);
+      final (cx, cy) = c.view.toScreen(f2.center.$1, f2.center.$2);
+      final rr = Offset(rx - cx, ry - cy).distance, a0 = math.atan2(ry - cy, rx - cx);
+      _reset();
+      r = await _drag(const Duration(seconds: 2), (t) => Offset(cx, cy) + Offset.fromDirection(a0 + math.sin(t * 2) * 1.2, rr));
+      _results.add(_stats('rotate handle mid-z $tag', r.frames, r.seconds, {'zIndex': z}));
+    }
+
+    // 5. Typing into a mid-z sticky note: one preview per character (about 30 per second), one commit at the end.
+    final note = _pickMidZ(c.scene, (e) => e is se.StickyNoteElement);
+    if (note != null) {
+      final (id, z) = note;
+      _centreOn(id);
+      c.select([id]);
+      await _untilSharp(const Duration(seconds: 6));
+      c.beginTextEdit(id);
+      final base = c.editingText;
+      const typed = ' thêm nội dung mới cho ghi chú này, gõ từng chữ một để đo độ trễ';
+      _reset();
+      var i = 0;
+      r = await _drive(const Duration(seconds: 2), (t) {
+        final want = (t * 30).floor().clamp(0, typed.length);
+        if (want != i) {
+          i = want;
+          c.updateEditingText(base + typed.substring(0, i));
+        }
+      });
+      final served = c.proxyFrames;
+      c.commitTextEdit();
+      _results.add(_stats('typing in a mid-z sticky note $tag', r.frames, r.seconds, {'zIndex': z, 'characters': i, 'framesFromCacheWhileTyping': served}));
+      await _settle(300);
+    }
+
+    // 6. Writing with the pen (stylus events) over the content: 8 strokes of 500 ms.
+    c.tool = SketchTool.pen;
+    c.setView(v0);
+    await _untilSharp(const Duration(seconds: 6));
+    _reset();
+    var frames = 0;
+    final sw = Stopwatch()..start();
+    for (var k = 0; k < 8; k++) {
+      final s0 = Offset(_size.width * (0.2 + 0.07 * k), _size.height * 0.3);
+      final d = await _drag(const Duration(milliseconds: 500), (t) => s0 + Offset(t * 200, math.sin(t * 12) * 40), kind: PointerDeviceKind.stylus);
+      frames += d.frames;
+      await _settle(150);
+    }
+    _results.add(_stats('writing 8 strokes $tag', frames, sw.elapsedMicroseconds / 1e6));
+    c.tool = SketchTool.select;
+
+    // 7. Deep zoom-out to 0.1, stop, then back to 1, stop: frame times while zooming and time until sharp again.
+    c.setView(v0);
+    await _untilSharp(const Duration(seconds: 6));
+    final mid = Offset(_size.width / 2, _size.height / 2);
+    _reset();
+    final vz = c.view;
+    r = await _drive(const Duration(seconds: 1), (t) => c.setView(vz.zoomedAt(mid.dx, mid.dy, vz.scale * math.pow(0.1, math.min(1.0, t)).toDouble())));
+    c.setView(vz.zoomedAt(mid.dx, mid.dy, vz.scale * 0.1));
+    final zoomOut = _stats('zoom out to ${c.view.scale.toStringAsFixed(2)} $tag', r.frames, r.seconds);
+    _reset();
+    final outSharp = await _untilSharp(const Duration(seconds: 8));
+    _results.add({...zoomOut, 'stationaryAfter': _stats('stationary after zoom-out $tag', 0, 1), 'msUntilSharpAfterStop': outSharp == null ? null : _r(outSharp, 0)});
+    _reset();
+    final vo = c.view;
+    r = await _drive(const Duration(seconds: 1), (t) => c.setView(vo.zoomedAt(mid.dx, mid.dy, vo.scale * math.pow(10, math.min(1.0, t)).toDouble())));
+    c.setView(vo.zoomedAt(mid.dx, mid.dy, vo.scale * 10));
+    final zoomIn = _stats('zoom back in to ${c.view.scale.toStringAsFixed(2)} $tag', r.frames, r.seconds);
+    _reset();
+    final inSharp = await _untilSharp(const Duration(seconds: 8));
+    _results.add({...zoomIn, 'stationaryAfter': _stats('stationary after zoom-in $tag', 0, 1), 'msUntilSharpAfterStop': inSharp == null ? null : _r(inSharp, 0)});
+    _results.add({'scenario': 'memory $tag', 'rssMBDeltaSinceLoad': _r((ProcessInfo.currentRss - rss0) / 1048576, 0), 'cacheMB': _r(c.cache.bytes / 1048576, 1), 'totalCaptures': c.cache.captures});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Column(children: [
+        SketchToolbar(controller: c),
+        Text('Editor benchmark: $_status'),
+        Expanded(child: SketchCanvas(key: _canvasKey, controller: c)),
+      ]),
+    );
+  }
+}

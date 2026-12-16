@@ -1,6 +1,6 @@
 # ADR-0013: Image assets
 
-- Status: **Proposed. Needs owner approval before S4-3 implements it.**
+- Status: **Approved in principle by the owner (S4-2 review). Accepted only after the S4-3 verification list below passes.**
 - Evidence: `sketch_engine/lib/src/sha256.dart` (FIPS 180-4 test vectors pass, about 125 MB/s AOT; `docs/sketch/results/hash_bench.txt`), `sniffImageMime`; existing `AssetRef` and `ImageElement`; SKCH block design (ADR-0005)
 
 ## Model
@@ -40,8 +40,28 @@ Hashing costs about 8 ms per MB (SHA-256, pure Dart), so a 5 MB photo takes abou
 
 PNG draws decoded images. SVG embeds them as `data:` URIs when the host resolves bytes, and otherwise draws a placeholder and warns (this already exists). Crop is applied in PNG; in SVG it is reported as a limitation (existing warning) until it is implemented with `<clipPath>`.
 
-## Approval needed
+## Owner decisions (S4-2 review)
 
-1. SKCH container version 2 with typed blocks.
-2. The default size limits.
-3. Dropping unreferenced embedded assets at save time.
+Approved, with these requirements added to the design above:
+
+- **AssetReference** carries at least the asset id, content hash, MIME type, pixel dimensions, byte length, and a storage reference or block identity. In SKCH that is the asset block's index in the typed block table; in host-store mode it is an opaque host key, never an absolute or machine-specific path.
+- **Image bytes stay out of the JSON structure.** They live in independently addressable asset blocks in the SKCH container (container version 2).
+- **Deduplication** is by content hash within a document: one block per distinct image.
+- **Portability:** a standalone Sketch document must be complete. Exporting and importing a document must keep every referenced asset. A document written with `embedAssets: false` is marked as not standalone, and an export for sharing must embed the assets.
+- **Missing or damaged assets never delete content.** The `ImageElement` keeps its reference. The editor, PNG and SVG show a clear placeholder, and diagnostics name the asset id and the reason (missing, hash mismatch, undecodable, over limits). Unrelated content loads normally.
+- **No destructive overwrite.** When a loaded document has an asset whose bytes cannot be resolved, saving must not silently produce a file without it:
+  - A damaged block whose bytes were read is carried through byte for byte under its original id, so the damage is not made worse.
+  - A missing asset keeps its reference and its manifest entry.
+  - The save reports the unresolved assets. A host that would lose bytes it once had (for example, saving over a file whose asset block could not be read) must ask the user before overwriting.
+  - Unreferenced assets are dropped at save only when they are not unresolved.
+- **Engine and adapters:** decoding, file picking and platform file access stay outside `sketch_engine`. The engine sees bytes through `AssetSource` only.
+
+## Verification required before acceptance (S4-3)
+
+1. Asset round trip through SKCH: bytes, hash and metadata are identical after save and reopen.
+2. Duplicate handling: the same image inserted twice gives one block and two references. Deleting one reference keeps the block.
+3. Corrupt and missing assets: hash mismatch, truncated block and absent bytes each show a placeholder and a diagnostic, lose no other content, and survive a resave per the no-destructive-overwrite rules.
+4. Large images and memory bounds: the 25 MB and 8192 px limits are enforced at import. Decoded display images are bounded, with downsampling for display only, measured.
+5. Undo and redo of insert, delete, move and resize.
+6. Save and reopen in both embedded and host-store modes.
+7. Export and import portability: a document exported with embedded assets opens on another machine (in another directory) with all images.

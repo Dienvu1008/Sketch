@@ -277,8 +277,11 @@ Map<String, Object?> _elementJson(Element e, InkSink ink, _StyleTable styles) {
       m['align'] = e.align.name;
       m['size'] = [e.width, e.height];
       m['background'] = e.background;
-      m['bold'] = e.bold;
+      m['weight'] = e.fontWeight;
       m['italic'] = e.italic;
+      m['lineHeight'] = e.lineHeight;
+      m['padding'] = e.padding;
+      m['autoHeight'] = e.autoHeight;
       m['opacity'] = e.opacity;
     case StickyNoteElement():
       m['text'] = e.text;
@@ -286,7 +289,12 @@ Map<String, Object?> _elementJson(Element e, InkSink ink, _StyleTable styles) {
       m['color'] = e.color;
       m['textColor'] = e.textColor;
       m['size'] = [e.width, e.height];
+      m['font'] = e.fontFamily;
       m['fontSize'] = e.fontSize;
+      m['weight'] = e.fontWeight;
+      m['align'] = e.align.name;
+      m['lineHeight'] = e.lineHeight;
+      m['padding'] = e.padding;
       m['tags'] = e.tags;
     case ImageElement():
       m['asset'] = {
@@ -639,8 +647,12 @@ Element? _elementFromJson(Map<String, Object?> m, String path, List<Diagnostic> 
         width: w,
         height: h,
         background: r.optInt('background'),
-        bold: r.boolean('bold'),
+        // Revision 1 files before S4-2 stored a bold flag instead of a weight.
+        fontWeight: r.optInt('weight') ?? (r.boolean('bold') ? 700 : 400),
         italic: r.boolean('italic'),
+        lineHeight: r.dbl('lineHeight', def: 1.25),
+        padding: r.dbl('padding', def: 0),
+        autoHeight: r.boolean('autoHeight'),
         opacity: r.dbl('opacity', def: 1),
         frame: frame,
         locked: locked,
@@ -665,7 +677,12 @@ Element? _elementFromJson(Map<String, Object?> m, String path, List<Diagnostic> 
         textColor: r.integer('textColor'),
         width: w,
         height: h,
+        fontFamily: r.str('font', def: 'default'),
         fontSize: r.dbl('fontSize', def: 16),
+        fontWeight: r.optInt('weight') ?? 400,
+        align: r.enumOf('align', TextAlignment.values, TextAlignment.start),
+        lineHeight: r.dbl('lineHeight', def: 1.3),
+        padding: r.dbl('padding', def: 12),
         tags: tags,
         frame: frame,
         locked: locked,
@@ -712,8 +729,8 @@ Element? _elementFromJson(Map<String, Object?> m, String path, List<Diagnostic> 
   return switch (result) {
     InkStrokeElement() => InkStrokeElement(id: result.id, ink: result.ink, brush: result.brush, color: result.color, opacity: result.opacity, scaleX: result.scaleX, scaleY: result.scaleY, inputKind: result.inputKind, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
     ShapeElement() => ShapeElement(id: result.id, kind: result.kind, width: result.width, height: result.height, cornerRadius: result.cornerRadius, points: result.points, fill: result.fill, stroke: result.stroke, strokeWidth: result.strokeWidth, opacity: result.opacity, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
-    TextElement() => TextElement(id: result.id, text: result.text, fontFamily: result.fontFamily, fontSize: result.fontSize, color: result.color, align: result.align, width: result.width, height: result.height, background: result.background, bold: result.bold, italic: result.italic, opacity: result.opacity, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
-    StickyNoteElement() => StickyNoteElement(id: result.id, text: result.text, title: result.title, color: result.color, textColor: result.textColor, width: result.width, height: result.height, fontSize: result.fontSize, tags: result.tags, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
+    TextElement() => result.copyWith(extra: extra),
+    StickyNoteElement() => result.copyWith(extra: extra),
     ImageElement() => ImageElement(id: result.id, asset: result.asset, width: result.width, height: result.height, crop: result.crop, opacity: result.opacity, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
     FrameElement() => FrameElement(id: result.id, title: result.title, width: result.width, height: result.height, background: result.background, borderColor: result.borderColor, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
     GroupElement() => GroupElement(id: result.id, childIds: result.childIds, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),

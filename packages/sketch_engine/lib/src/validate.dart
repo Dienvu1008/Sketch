@@ -140,10 +140,13 @@ List<Diagnostic> validateScene(Scene scene, {SceneLimits limits = const SceneLim
       case TextElement():
         if (e.text.length > limits.maxTextLength) err('$p.text', 'too-long', 'text is too long');
         if (!(e.width > 0 && e.height > 0 && e.fontSize > 0) || !fin(e.width) || !fin(e.height) || !fin(e.fontSize)) err(p, 'bad-size', 'size and font size must be positive and finite');
+        _checkTypography(e.fontWeight, e.lineHeight, e.padding, e.width, e.height, p, err);
       case StickyNoteElement():
         if (e.text.length > limits.maxTextLength) err('$p.text', 'too-long', 'text is too long');
         if (!(e.width > 0 && e.height > 0) || !fin(e.width) || !fin(e.height)) err(p, 'bad-size', 'size must be positive and finite');
         if (e.tags.length > 100) err('$p.tags', 'too-many', 'too many tags');
+        if (!(e.fontSize > 0) || !fin(e.fontSize)) err('$p.fontSize', 'bad-size', 'font size must be positive and finite');
+        _checkTypography(e.fontWeight, e.lineHeight, e.padding, e.width, e.height, p, err);
       case ImageElement():
         if (e.asset.id.isEmpty) err('$p.asset', 'bad-asset', 'asset id is empty');
         if (e.asset.pixelWidth <= 0 || e.asset.pixelHeight <= 0) err('$p.asset', 'bad-asset', 'asset pixel size must be positive');
@@ -184,3 +187,9 @@ List<Diagnostic> validateScene(Scene scene, {SceneLimits limits = const SceneLim
 
 /// Convenience: true when [validateScene] finds no errors.
 bool isValidScene(Scene scene, {SceneLimits limits = const SceneLimits()}) => !validateScene(scene, limits: limits).any((d) => d.isError);
+
+void _checkTypography(int weight, double lineHeight, double padding, double width, double height, String p, void Function(String, String, String) err) {
+  if (weight < 100 || weight > 900) err('$p.weight', 'bad-weight', 'font weight must be between 100 and 900');
+  if (!(lineHeight > 0 && lineHeight <= 10)) err('$p.lineHeight', 'bad-size', 'line height must be in (0, 10]');
+  if (!(padding >= 0) || !padding.isFinite || padding * 2 >= width || padding * 2 >= height) err('$p.padding', 'bad-size', 'padding must be finite, not negative and smaller than half the box');
+}

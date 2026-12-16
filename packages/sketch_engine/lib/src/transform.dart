@@ -17,8 +17,12 @@ Element scaleGeometry(Element e, double sx, double sy) {
       }
       return e.copyWith(width: e.width * sx, height: e.height * sy, cornerRadius: e.cornerRadius * math.min(sx, sy));
     case TextElement():
+      // A uniform scale scales the typography with the box (the text looks the same, larger); a non-uniform one only
+      // changes the box, and the text re-wraps at its own size.
+      if (_uniform(sx, sy)) return e.copyWith(width: e.width * sx, height: e.height * sy, fontSize: e.fontSize * sx, padding: e.padding * sx);
       return e.copyWith(width: e.width * sx, height: e.height * sy);
     case StickyNoteElement():
+      if (_uniform(sx, sy)) return e.copyWith(width: e.width * sx, height: e.height * sy, fontSize: e.fontSize * sx, padding: e.padding * sx);
       return e.copyWith(width: e.width * sx, height: e.height * sy);
     case ImageElement():
       return e.copyWith(width: e.width * sx, height: e.height * sy);
@@ -28,6 +32,8 @@ Element scaleGeometry(Element e, double sx, double sy) {
       return e;
   }
 }
+
+bool _uniform(double sx, double sy) => (sx - sy).abs() <= 1e-9 * math.max(sx.abs(), sy.abs());
 
 /// The local-space rectangle that resize handles work on: the element's geometry without stroke or brush inflation,
 /// so dragging a handle to a point puts the visible edge (centerline) there. Null for groups.
@@ -103,7 +109,8 @@ class Transforms {
   }
 
   /// Scales top-level elements by (sx, sy) about the document point ([px], [py]): positions move away from the pivot,
-  /// geometry scales about each element's own origin. A non-uniform scale is rejected when an element (or anything
+  /// geometry scales about each element's own origin (text and sticky notes scale their typography only when the scale is
+/// uniform). A non-uniform scale is rejected when an element (or anything
   /// inside a group) is rotated, because rigid frames cannot express the resulting shear; callers use a uniform
   /// factor in that case. Factors must be positive (no flipping in the MVP).
   static Operation scaleAbout(Scene s, Iterable<String> ids, double sx, double sy, double px, double py) {
@@ -199,8 +206,8 @@ class Transforms {
   static Element _withId(Element e, String id) => switch (e) {
         InkStrokeElement() => InkStrokeElement(id: id, ink: e.ink, brush: e.brush, color: e.color, opacity: e.opacity, scaleX: e.scaleX, scaleY: e.scaleY, inputKind: e.inputKind, frame: e.frame, name: e.name, refs: e.refs, extra: e.extra),
         ShapeElement() => ShapeElement(id: id, kind: e.kind, width: e.width, height: e.height, cornerRadius: e.cornerRadius, points: e.points, fill: e.fill, stroke: e.stroke, strokeWidth: e.strokeWidth, opacity: e.opacity, frame: e.frame, name: e.name, refs: e.refs, extra: e.extra),
-        TextElement() => TextElement(id: id, text: e.text, fontFamily: e.fontFamily, fontSize: e.fontSize, color: e.color, align: e.align, width: e.width, height: e.height, background: e.background, bold: e.bold, italic: e.italic, opacity: e.opacity, frame: e.frame, name: e.name, refs: e.refs, extra: e.extra),
-        StickyNoteElement() => StickyNoteElement(id: id, text: e.text, title: e.title, color: e.color, textColor: e.textColor, width: e.width, height: e.height, fontSize: e.fontSize, tags: e.tags, frame: e.frame, name: e.name, refs: e.refs, extra: e.extra),
+        TextElement() => e.copyWith(id: id),
+        StickyNoteElement() => e.copyWith(id: id),
         ImageElement() => ImageElement(id: id, asset: e.asset, width: e.width, height: e.height, crop: e.crop, opacity: e.opacity, frame: e.frame, name: e.name, refs: e.refs, extra: e.extra),
         FrameElement() => FrameElement(id: id, title: e.title, width: e.width, height: e.height, background: e.background, borderColor: e.borderColor, frame: e.frame, name: e.name, refs: e.refs, extra: e.extra),
         GroupElement() => throw StateError('groups are copied by _copyTree'),

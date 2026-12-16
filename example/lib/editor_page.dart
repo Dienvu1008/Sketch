@@ -9,7 +9,7 @@ import 'package:sketch_flutter/sketch_flutter.dart';
 import 'document_store.dart';
 import 'probe.dart';
 
-const appVersion = '0.3.0+3 (S3)';
+const appVersion = '0.4.0+4 (S4-2)';
 const gitCommit = String.fromEnvironment('GIT_COMMIT', defaultValue: 'not recorded');
 
 /// The freehand editor as a host application would embed it: document lifecycle, saving to SKCH files, unsaved-change

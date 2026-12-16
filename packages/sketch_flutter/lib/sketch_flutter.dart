@@ -5,6 +5,7 @@ export 'src/editor/editor_controller.dart';
 export 'src/editor/editor_toolbar.dart';
 export 'src/editor/selection_handles.dart';
 export 'src/editor/sketch_canvas.dart';
+export 'src/editor/text_edit_overlay.dart';
 export 'src/export.dart';
 export 'src/flutter_sink.dart';
 export 'src/gesture_proxy.dart';

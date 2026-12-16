@@ -1,6 +1,6 @@
 # ADR-0015: Connectors
 
-- Status: **Proposed. Needs owner approval before S4-4 implements it.**
+- Status: **Approved by the owner (S4-2 review) for S4-4**, with the model additions below.
 - Evidence: `sketch_engine/lib/src/routing.dart`, `test/routing_sha_test.dart` (400 random end-pair cases: axis-aligned, exact end points, perpendicular exit and entry, deterministic)
 
 ## Lines and arrows stay shapes
@@ -41,8 +41,15 @@ ConnectorElement
 
 Endpoints serialize as tagged objects (`{"attach": id, "anchor": "auto"}` or `{"x": .., "y": ..}`). Unknown routing or arrow values are errors (not guessed). Round trip and undo tests belong to S4-4.
 
-## Approval needed
+## Owner decisions (S4-2 review)
 
-1. Derived (not stored) geometry.
-2. Delete converts attachments to free ends.
-3. No obstacle avoidance in the first version.
+Approved. Connectors stay separate from line and arrow shapes. The model above is extended as follows:
+
+- **Endpoints and ports:** an attached endpoint is `{elementId, anchor}`, where the anchor is either a named side (`top`, `right`, `bottom`, `left`, `center`, `auto`) or a **local port coordinate** `(u, v)` normalized to the element's geometry box (0..1 on each axis, in the element's own rotated frame). Named sides are shorthand for the side midpoints. A free endpoint is a document point.
+- **Waypoints** are optional. Straight routing draws a polyline through them. Orthogonal routing treats them as required bends and routes each segment with the same L/Z rule.
+- **Arrowheads** are configured per end (`startArrow`, `endArrow`: none, arrow, triangle).
+- **Labels** are optional: text plus a position 0..1 along the path, with a style that is a subset of the text style (ADR-0012).
+- **Transactions:** geometry is derived from the attached elements on every render and hit test, so moving or resizing an attached object needs no connector edit, and undo and redo cannot disagree. If a cached route is ever stored, it must be updated in the same batch as the transform that changed it.
+- **Deletion:** deleting an attached element detaches the endpoint at its **last resolved document position**, in the same batch. The connector is never deleted silently.
+- **Not in the first version:** obstacle avoidance and graph layout.
+- **Before connectors are completed:** line and arrow shapes need endpoint handles (S4-1 follow-up), because connectors are edited the same way.

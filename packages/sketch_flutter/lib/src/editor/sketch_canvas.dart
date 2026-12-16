@@ -6,6 +6,7 @@ import 'package:sketch_engine/sketch_engine.dart' as se;
 import '../pointer_adapter.dart';
 import '../scene_painter.dart';
 import 'editor_controller.dart';
+import 'text_edit_overlay.dart';
 
 /// The drawing surface. All pointers go to the controller through the pointer adapter and the arbiter; this widget
 /// only routes events, keyboard shortcuts and the mouse wheel, and stacks the three paint layers:
@@ -63,12 +64,38 @@ class _SketchCanvasState extends State<SketchCanvas> {
     if (e.scale != 1) c.zoomAt(e.localPosition.dx, e.localPosition.dy, 1 + (e.scale - 1) * 0.1);
   }
 
+  void _toggleBold() {
+    final st = c.selectedTextStyle;
+    if (st == null) return;
+    c.setTextStyle(fontWeight: st.$2 >= 600 ? 400 : 700);
+  }
+
   KeyEventResult _key(FocusNode node, KeyEvent e) {
     final k = HardwareKeyboard.instance;
     c.constrain = k.isShiftPressed;
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     final mod = k.isControlPressed || k.isMetaPressed;
     final key = e.logicalKey;
+    if (c.isEditingText) {
+      // The text field gets every key except these; its own undo handles Ctrl+Z while typing.
+      if (key == LogicalKeyboardKey.escape || (mod && (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter))) {
+        c.commitTextEdit();
+        _focus.requestFocus();
+        return KeyEventResult.handled;
+      }
+      if (mod && key == LogicalKeyboardKey.keyB) {
+        _toggleBold();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    if (mod && key == LogicalKeyboardKey.keyB) {
+      _toggleBold();
+      return KeyEventResult.handled;
+    }
+    if (!mod && (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) && c.selection.length == 1) {
+      if (c.beginTextEdit(c.selection.single)) return KeyEventResult.handled;
+    }
     if (mod && key == LogicalKeyboardKey.keyZ) {
       k.isShiftPressed ? c.redo() : c.undo();
       return KeyEventResult.handled;
@@ -106,6 +133,8 @@ class _SketchCanvasState extends State<SketchCanvas> {
       LogicalKeyboardKey.keyE => SketchTool.eraser,
       LogicalKeyboardKey.keyV => SketchTool.select,
       LogicalKeyboardKey.keyH => SketchTool.pan,
+      LogicalKeyboardKey.keyT => SketchTool.text,
+      LogicalKeyboardKey.keyN => SketchTool.sticky,
       _ => null,
     };
     if (tool != null) {
@@ -171,6 +200,7 @@ class _SketchCanvasState extends State<SketchCanvas> {
                   ),
                 ),
               ),
+              TextEditOverlay(controller: c),
             ]),
           ),
         );

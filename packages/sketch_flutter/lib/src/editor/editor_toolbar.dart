@@ -3,8 +3,8 @@ import 'package:sketch_engine/sketch_engine.dart' as se;
 
 import 'editor_controller.dart';
 
-/// A compact tool bar: mode, tools, shapes, brush type, color, width, opacity, undo, redo, object commands, fit, layers.
-/// It only calls the controller; hosts can replace it entirely.
+/// A compact tool bar: mode, tools, shapes, text and notes, brush type, color, width, opacity, undo, redo, object
+/// commands, fit, layers. It only calls the controller; hosts can replace it entirely.
 class SketchToolbar extends StatelessWidget {
   const SketchToolbar({super.key, required this.controller, this.palette = defaultPalette, this.vertical = false});
 
@@ -13,6 +13,11 @@ class SketchToolbar extends StatelessWidget {
   final bool vertical;
 
   static const defaultPalette = <int>[0xFF1B1B1B, 0xFF5F6368, 0xFFB3261E, 0xFFE8710A, 0xFFF9AB00, 0xFF188038, 0xFF1E5AA8, 0xFF8430CE];
+
+  /// Sticky note colors: readable with dark text.
+  static const stickyPalette = <int>[0xFFFFE08A, 0xFFFFC1CC, 0xFFB5E3FF, 0xFFC8F2C2, 0xFFE3D1FF, 0xFFFFFFFF];
+
+  static const fontSizes = <double>[12, 14, 16, 20, 24, 32, 48, 64];
 
   @override
   Widget build(BuildContext context) {
@@ -31,9 +36,12 @@ class SketchToolbar extends StatelessWidget {
         final sh = c.shape;
         final whiteboard = c.mode == EditorMode.whiteboard;
         final hasSel = c.selection.isNotEmpty;
+        final textStyle = c.selectedTextStyle;
+        final showText = textStyle != null || c.tool == SketchTool.text || c.tool == SketchTool.sticky;
+        final (fontSize, fontWeight, align) = textStyle ?? (c.textSettings.fontSize, c.textSettings.fontWeight, c.textSettings.align);
         final shapeTool = PopupMenuButton<se.ShapeKind>(
           key: const ValueKey('tool-shape'),
-          tooltip: 'Shape:  (R, O, L, A)',
+          tooltip: 'Shape: ${_shapeName(sh.kind)} (R, O, L, A)',
           initialValue: sh.kind,
           icon: Icon(_shapeIcon(sh.kind), color: c.tool == SketchTool.shape ? Theme.of(context).colorScheme.primary : null),
           onSelected: (k) {
@@ -42,7 +50,10 @@ class SketchToolbar extends StatelessWidget {
           },
           itemBuilder: (_) => [
             for (final k in _shapeKinds)
-              PopupMenuItem(key: ValueKey('shape-'), value: k, child: Row(children: [Icon(_shapeIcon(k)), const SizedBox(width: 8), Text(_shapeName(k))])),
+              PopupMenuItem(
+                  key: ValueKey('shape-${k.name}'),
+                  value: k,
+                  child: Row(children: [Icon(_shapeIcon(k)), const SizedBox(width: 8), Flexible(child: Text(_shapeName(k)))])),
           ],
         );
         final tools = <Widget>[
@@ -50,6 +61,8 @@ class SketchToolbar extends StatelessWidget {
           tool(SketchTool.eraser, Icons.auto_fix_normal, 'Stroke eraser', 'E'),
           tool(SketchTool.select, Icons.near_me_outlined, 'Select and transform', 'V'),
           shapeTool,
+          tool(SketchTool.text, Icons.text_fields, 'Text', 'T'),
+          tool(SketchTool.sticky, Icons.sticky_note_2_outlined, 'Sticky note', 'N'),
           tool(SketchTool.pan, Icons.pan_tool_outlined, 'Pan', 'H'),
         ];
         final items = <Widget>[
@@ -60,26 +73,68 @@ class SketchToolbar extends StatelessWidget {
             onPressed: () => c.mode = whiteboard ? EditorMode.sketch : EditorMode.whiteboard,
           ),
           const _Gap(),
-          // Whiteboard puts select and shapes first; the data and tools are the same.
-          if (whiteboard) ...[tools[2], tools[3], tools[0], tools[1], tools[4]] else ...tools,
+          // Whiteboard puts select, shapes, text and notes first; the data and tools are the same.
+          if (whiteboard) ...[tools[2], tools[3], tools[4], tools[5], tools[0], tools[1], tools[6]] else ...tools,
           PopupMenuButton<ShapeFill>(
             key: const ValueKey('shape-fill'),
-            tooltip: 'Shape fill: ',
+            tooltip: 'Shape fill: ${sh.fill.name}',
             initialValue: sh.fill,
             icon: Icon(
                 switch (sh.fill) { ShapeFill.none => Icons.format_color_reset, ShapeFill.light => Icons.opacity, ShapeFill.solid => Icons.format_color_fill }),
             onSelected: (f) => c.shape = sh.copyWith(fill: f),
-            itemBuilder: (_) => [for (final f in ShapeFill.values) PopupMenuItem(key: ValueKey('fill-'), value: f, child: Text(f.name))],
+            itemBuilder: (_) => [for (final f in ShapeFill.values) PopupMenuItem(key: ValueKey('fill-${f.name}'), value: f, child: Text(f.name))],
           ),
           if (sh.kind == se.ShapeKind.polygon)
             PopupMenuButton<int>(
               key: const ValueKey('polygon-sides'),
-              tooltip: 'Polygon sides: ',
+              tooltip: 'Polygon sides: ${sh.polygonSides}',
               initialValue: sh.polygonSides,
-              icon: Text(''),
+              icon: Text('${sh.polygonSides}'),
               onSelected: (n) => c.shape = sh.copyWith(polygonSides: n),
-              itemBuilder: (_) => [for (var n = 3; n <= 12; n++) PopupMenuItem(value: n, child: Text('yaml sides'))],
+              itemBuilder: (_) => [for (var n = 3; n <= 12; n++) PopupMenuItem(key: ValueKey('sides-$n'), value: n, child: Text('$n sides'))],
             ),
+          if (showText) ...[
+            const _Gap(),
+            PopupMenuButton<double>(
+              key: const ValueKey('text-size'),
+              tooltip: 'Font size: ${_fmt(fontSize)}',
+              initialValue: fontSize,
+              icon: Text(_fmt(fontSize), key: const ValueKey('text-size-label')),
+              onSelected: (s) => c.setTextStyle(fontSize: s),
+              itemBuilder: (_) => [for (final s in fontSizes) PopupMenuItem(key: ValueKey('text-size-${_fmt(s)}'), value: s, child: Text(_fmt(s)))],
+            ),
+            IconButton(
+              key: const ValueKey('text-bold'),
+              tooltip: 'Bold (Ctrl+B)',
+              isSelected: fontWeight >= 600,
+              icon: const Icon(Icons.format_bold),
+              onPressed: () => c.setTextStyle(fontWeight: fontWeight >= 600 ? 400 : 700),
+            ),
+            PopupMenuButton<se.TextAlignment>(
+              key: const ValueKey('text-align'),
+              tooltip: 'Alignment: ${align.name}',
+              initialValue: align,
+              icon: Icon(_alignIcon(align)),
+              onSelected: (a) => c.setTextStyle(align: a),
+              itemBuilder: (_) => [
+                for (final a in se.TextAlignment.values)
+                  PopupMenuItem(
+                      key: ValueKey('text-align-${a.name}'),
+                      value: a,
+                      child: Row(children: [Icon(_alignIcon(a)), const SizedBox(width: 8), Flexible(child: Text(a.name))]))
+              ],
+            ),
+            PopupMenuButton<int>(
+              key: const ValueKey('sticky-color'),
+              tooltip: 'Sticky note color',
+              icon: Icon(Icons.square_rounded, color: Color(c.textSettings.stickyColor)),
+              onSelected: c.setStickyColor,
+              itemBuilder: (_) => [
+                for (final col in stickyPalette)
+                  PopupMenuItem(key: ValueKey('sticky-color-${col.toRadixString(16)}'), value: col, child: Icon(Icons.square_rounded, color: Color(col))),
+              ],
+            ),
+          ],
           const _Gap(),
           PopupMenuButton<se.BrushType>(
             key: const ValueKey('brush-type'),
@@ -88,13 +143,18 @@ class SketchToolbar extends StatelessWidget {
             icon: Icon(_brushIcon(b.type)),
             onSelected: (v) => c.brush = b.copyWith(type: v),
             itemBuilder: (_) => [
-              for (final t in se.BrushType.values) PopupMenuItem(value: t, child: Row(children: [Icon(_brushIcon(t)), const SizedBox(width: 8), Text(t.name)]))
+              for (final t in se.BrushType.values)
+                PopupMenuItem(value: t, child: Row(children: [Icon(_brushIcon(t)), const SizedBox(width: 8), Flexible(child: Text(t.name))]))
             ],
           ),
           for (final col in palette)
             InkWell(
               key: ValueKey('color-${col.toRadixString(16)}'),
-              onTap: () => c.brush = b.copyWith(color: col),
+              onTap: () {
+                c.brush = b.copyWith(color: col);
+                // Also the text color of the edited or selected text.
+                if (textStyle != null) c.setTextStyle(color: col);
+              },
               child: Padding(
                 padding: const EdgeInsets.all(5),
                 child: Container(
@@ -151,10 +211,10 @@ class SketchToolbar extends StatelessWidget {
             icon: const Icon(Icons.align_horizontal_left),
             onSelected: (v) => v is se.AlignMode ? c.align(v) : c.distribute(horizontal: v == 'h'),
             itemBuilder: (_) => [
-              for (final m in se.AlignMode.values) PopupMenuItem<Object>(key: ValueKey('align-'), value: m, child: Text('Align ')),
+              for (final m in se.AlignMode.values) PopupMenuItem<Object>(key: ValueKey('align-${m.name}'), value: m, child: Text('Align ${m.name}')),
               const PopupMenuDivider(),
-              const PopupMenuItem<Object>(value: 'h', child: Text('Distribute horizontally')),
-              const PopupMenuItem<Object>(value: 'v', child: Text('Distribute vertically')),
+              const PopupMenuItem<Object>(key: ValueKey('distribute-h'), value: 'h', child: Text('Distribute horizontally')),
+              const PopupMenuItem<Object>(key: ValueKey('distribute-v'), value: 'v', child: Text('Distribute vertically')),
             ],
           ),
           IconButton(key: const ValueKey('fit'), tooltip: 'Fit to content (1)', icon: const Icon(Icons.fit_screen), onPressed: c.fitToContent),
@@ -170,6 +230,8 @@ class SketchToolbar extends StatelessWidget {
       },
     );
   }
+
+  static String _fmt(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
 
   static const _shapeKinds = [
     se.ShapeKind.rectangle,
@@ -201,6 +263,12 @@ class SketchToolbar extends StatelessWidget {
         se.ShapeKind.line => Icons.horizontal_rule,
         se.ShapeKind.arrow => Icons.arrow_right_alt,
         se.ShapeKind.freeform => Icons.timeline,
+      };
+
+  static IconData _alignIcon(se.TextAlignment a) => switch (a) {
+        se.TextAlignment.start => Icons.format_align_left,
+        se.TextAlignment.center => Icons.format_align_center,
+        se.TextAlignment.end => Icons.format_align_right,
       };
 
   static IconData _brushIcon(se.BrushType t) => switch (t) {
