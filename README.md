@@ -1,6 +1,6 @@
 # Sketch
 
-Local-first vector sketch and whiteboard engine for Flutter: a pure Dart engine and a Flutter renderer. Status: phases S0 to S3 done (audit, spikes, engine foundation, gesture proxy, first Freehand Editor); S4-0 (decisions for text, assets, frames, connectors, layered cache) and S4-1 (shapes, selection handles, move, resize, rotate, duplicate, z-order, align; Sketch and Whiteboard modes) done and committed locally. S4-2 (text boxes and sticky notes, bundled Noto Sans font) is committed; S4-2b (hit-test-first drag, mode-aware finger input) is done and uncommitted. Not yet a full whiteboard: no images, frames or connectors, and no LifeFlow integration. Device behavior (pressure, palm, Android performance) is unvalidated.
+Local-first vector sketch and whiteboard engine for Flutter: a pure Dart engine and a Flutter renderer. Status: phases S0 to S3 done (audit, spikes, engine foundation, gesture proxy, first Freehand Editor); S4-0 (decisions for text, assets, frames, connectors, layered cache) and S4-1 (shapes, selection handles, move, resize, rotate, duplicate, z-order, align; Sketch and Whiteboard modes) done and committed locally. S4-2 (text boxes and sticky notes, bundled Noto Sans font) is committed; S4-2b (hit-test-first drag, mode-aware finger input) is committed; S4-3 (image assets in SKCH v2, frames with explicit membership) is done and uncommitted. Not yet: connectors (S4-4) and LifeFlow integration. Device behavior (pressure, palm, Android performance) is unvalidated.
 
 | Path | What |
 |---|---|
@@ -11,8 +11,8 @@ Local-first vector sketch and whiteboard engine for Flutter: a pure Dart engine 
 | `tools` | `check_engine_purity.dart`, `check_boundaries.dart`, `check_all.ps1` (purity, boundaries, analyzers, tests). |
 | `docs` | `sketch/` reports and results, `adr/` decisions. |
 
-Read next: `docs/sketch/S4-2b-interaction-report.md`, `S4-2-report.md`, then `S4-0-and-S4-1-report.md` (then S3, S2, S1, S0).
+Read next: `docs/sketch/S4-3-report.md`, `S4-2b-interaction-report.md`, `S4-2-report.md`, then `S4-0-and-S4-1-report.md` (then S3, S2, S1, S0).
 
 Checks: `powershell -File tools/check_all.ps1`. Benchmarks: see the report, section 10.
 
-LifeFlow test numbers quoted in S0 come from the Flowchart F0 report. They are historical, not a new baseline. A fresh baseline must be run and recorded before LifeFlow is modified for Sketch integration. LifeFlow is not touched during S1 to S4. S3 (`c4ff50d`), S4-0 (`38e0461`), S4-1 (`90324b4`) and S4-2 (`4099599`) are committed locally; S4-2b is uncommitted; nothing is pushed or published. Bundled font: Noto Sans 2.015 under OFL-1.1 (ADR-0017, `packages/sketch_flutter/assets/fonts/noto_sans/FONTS.md`).
+LifeFlow test numbers quoted in S0 come from the Flowchart F0 report. They are historical, not a new baseline. A fresh baseline must be run and recorded before LifeFlow is modified for Sketch integration. LifeFlow is not touched during S1 to S4. S3 (`c4ff50d`), S4-0 (`38e0461`), S4-1 (`90324b4`), S4-2 (`4099599`) and S4-2b (`c5243ef`) are committed locally; S4-3 is uncommitted; nothing is pushed or published. Bundled font: Noto Sans 2.015 under OFL-1.1 (ADR-0017, `packages/sketch_flutter/assets/fonts/noto_sans/FONTS.md`).

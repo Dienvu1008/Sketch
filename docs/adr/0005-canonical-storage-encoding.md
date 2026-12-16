@@ -85,3 +85,10 @@ Opening is dominated by the whole-file CRC and by parsing the structure JSON. De
 3. Faster CRC and style keying if encode time matters on Android.
 4. Structure size and parse time for very large documents.
 5. Android decode timings.
+
+## S4-3 update: container version 2 (not frozen)
+
+- Version 2 is written only when a document has image assets. It has typed blocks: a 12-byte table entry (length, CRC-32, kind, reserved), with kind 1 for samples and 2 for asset.
+- In version 2 the trailing CRC covers header, structure and block table only. Block contents are protected by their own CRCs, so one damaged image does not make the whole file unreadable.
+- Documents without assets are still written as version 1, byte for byte as before. Readers read both versions.
+- The structure gains an `assets` manifest, and frames gain `members`. Details are in ADR-0013 and ADR-0014.

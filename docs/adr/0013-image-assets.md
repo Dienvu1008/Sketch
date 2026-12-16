@@ -1,6 +1,6 @@
 # ADR-0013: Image assets
 
-- Status: **Approved in principle by the owner (S4-2 review). Accepted only after the S4-3 verification list below passes.**
+- Status: **Accepted for the standalone editor (S4-3).** The verification list passes in automated Windows tests (see the S4-3 section at the end). It was approved in principle by the owner in the S4-2 review. Android and the LifeFlow host store are unverified.
 - Evidence: `sketch_engine/lib/src/sha256.dart` (FIPS 180-4 test vectors pass, about 125 MB/s AOT; `docs/sketch/results/hash_bench.txt`), `sniffImageMime`; existing `AssetRef` and `ImageElement`; SKCH block design (ADR-0005)
 
 ## Model
@@ -65,3 +65,45 @@ Approved, with these requirements added to the design above:
 5. Undo and redo of insert, delete, move and resize.
 6. Save and reopen in both embedded and host-store modes.
 7. Export and import portability: a document exported with embedded assets opens on another machine (in another directory) with all images.
+
+## S4-3 implementation and verification (Windows evidence)
+
+Status after S4-3: **Accepted for the standalone editor**, with every verification item below passing in automated tests on Windows. Android behavior, real camera photos and the host-store integration in LifeFlow are not verified.
+
+What was built:
+- `AssetRef` carries id (`sha256:<hex>`), MIME type, pixel size, SHA-256 and byte length.
+- The document's asset store (`SketchDocument.assets`) holds bytes and a status (ok, missing, damaged). It is not part of the scene, so undo and redo never touch it.
+- **SKCH container version 2** has typed blocks (samples, asset). It is written only when assets exist; documents without images are still version 1, byte for byte. In version 2 the trailing CRC covers header, structure and block table, and every block has its own CRC, so a damaged asset block does not stop a document from opening. The structure lists assets in a manifest (`assets: [{id, mime, pixelSize, byteLength, sha256, storage, block | hostKey, status?}]`). Image bytes never enter the JSON.
+- `importImage` checks magic bytes, reads the header size (PNG, JPEG, GIF, WebP) and enforces the limits (25 MB, 8192 px per side; provisional). `verifyAsset` checks hash, length, type and header on every load. `assetDiagnostics` lists every problem with the images that use it.
+- `encodeDocumentBinaryWithReport` returns what happened to each asset: embedded, carried damaged, missing, dropped, external. `lossy` tells a host to ask before overwriting; the example app does.
+- `AssetSource` is the host-store interface. `embedAssets: false` writes references and host keys only.
+- Flutter `AssetImageCache` decodes asynchronously, once per asset, at most 2048 px on the longer side (so at most 16 MB per image), within a 192 MB LRU budget. Missing, damaged and undecodable assets get labelled placeholders.
+
+Verification items (tests in `sketch_engine/test/assets_test.dart` and `sketch_flutter/test/editor_images_frames_test.dart`):
+
+| Item | Result |
+|---|---|
+| Asset round trip | bytes, hash and metadata identical after SKCH save and reopen; re-encoding gives identical bytes |
+| Duplicates | the same image twice gives one block and one store entry; deleting one reference keeps the asset |
+| Corrupt and missing | a flipped byte in an asset block: the document opens, no element is removed, the asset is damaged with its bytes kept, and re-saving carries those bytes through unchanged (report `carriedDamaged`, `lossy`). Swapped blocks with valid CRCs are caught by the content hash. A missing asset keeps its manifest entry through save and reopen. Damage to the header, structure or table still refuses the file. |
+| Large images and memory | import limits enforced; decode bounded to 2048 px (a 3000 x 600 image decodes to 1024 x 205 with a 1024 limit in the test); LRU eviction measured; original bytes untouched |
+| Undo and redo | delete then undo keeps the asset; save after undo embeds it; save after delete drops it |
+| Save and reopen | through the editor: the image comes back with identical bytes and draws again |
+| Export and import portability | no paths in the file; a document read through a host store and saved standalone embeds the bytes and reopens elsewhere; SVG embeds verified images as `data:` URIs |
+
+Storage measurements (`docs/sketch/results/s4-3-asset-bench-windows.txt`, pure Dart AOT, Windows):
+
+| Assets | Import (type check + SHA-256) | Write | Read + verify | Container overhead |
+|---|---|---|---|---|
+| 1 x 1 MB | 9.4 ms | 3.3 ms | 11.4 ms | 1,725 bytes |
+| 1 x 5 MB | 41 ms | 16 ms | 58 ms | 1,725 bytes |
+| 1 x 25 MB | 211 ms | 77 ms | 272 ms | 1,729 bytes |
+| 100 x 100 KB | 85 ms | 31 ms | 112 ms | 133 KB (1.3 %) |
+
+Reading verifies every asset's SHA-256, which is most of the read time (about 125 MB/s). Reading with one damaged block took the same time and kept every element.
+
+Open points:
+- The limits are provisional.
+- Unreferenced verified assets are dropped at save.
+- No thumbnails, no crop editing, and no file picker in `sketch_flutter`: hosts pick files, and the example app reads an import folder or a path.
+- Memory: the asset store keeps original bytes in memory for the whole session.

@@ -1,9 +1,12 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/painting.dart' show TextPainter;
+import 'dart:math' as math;
+
+import 'package:flutter/painting.dart' show FontWeight, TextDirection, TextPainter, TextSpan, TextStyle;
 import 'package:sketch_engine/sketch_engine.dart' as se;
 
+import 'asset_images.dart';
 import 'text_layout.dart';
 
 /// Resolves an asset reference to a decoded image. The engine never holds image data; the host does.
@@ -151,20 +154,38 @@ class FlutterRenderSink implements se.RenderSink {
     canvas.restore();
   }
 
+  /// A box that says why the image is not shown. Loading: a light box. Missing or damaged: a hatched box with a cross
+  /// and the label, so the element is visibly there and can be selected, moved or deleted.
+  void _placeholder(ui.Rect dst, String? label, {bool loading = false}) {
+    canvas.drawRect(dst, ui.Paint()..color = loading ? const ui.Color(0x22999999) : const ui.Color(0x55999999));
+    final line = ui.Paint()
+      ..style = ui.PaintingStyle.stroke
+      ..strokeWidth = math.max(1, dst.shortestSide / 200)
+      ..color = loading ? const ui.Color(0x55888888) : const ui.Color(0xFFB3261E);
+    canvas.drawRect(dst, line);
+    if (loading) return;
+    canvas.drawLine(dst.topLeft, dst.bottomRight, line);
+    canvas.drawLine(dst.topRight, dst.bottomLeft, line);
+    if (label == null) return;
+    final size = (dst.shortestSide / 8).clamp(6, 28).toDouble();
+    final tp = TextPainter(
+      text: TextSpan(text: label, style: TextStyle(fontFamily: bundledFontFamily, fontSize: size, fontWeight: FontWeight.w700, color: const ui.Color(0xFFB3261E), backgroundColor: const ui.Color(0xDDFFFFFF))),
+      textDirection: TextDirection.ltr,
+      maxLines: 2,
+    )..layout(maxWidth: dst.width);
+    tp.paint(canvas, dst.center - ui.Offset(tp.width / 2, tp.height / 2));
+    tp.dispose();
+  }
+
   @override
   void drawImage(se.ImageRun r) {
     final img = images?.imageFor(r.asset);
     final dst = ui.Rect.fromLTWH(0, 0, r.width, r.height);
     if (img == null) {
-      if (_warned.add(r.asset.id)) warnings.add('image asset ${r.asset.id} is not available; a placeholder is drawn');
-      canvas.drawRect(dst, ui.Paint()..color = const ui.Color(0x55999999));
-      canvas.drawRect(
-        dst,
-        ui.Paint()
-          ..style = ui.PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..color = const ui.Color(0xFF888888),
-      );
+      final res = images;
+      final label = res is SketchImageStatus ? (res as SketchImageStatus).placeholderLabel(r.asset) : null;
+      if (_warned.add(r.asset.id)) warnings.add('image asset ${r.asset.id} is not available${label == null ? '' : ' ($label)'}; a placeholder is drawn');
+      _placeholder(dst, label, loading: res is SketchImageStatus && label == null);
       return;
     }
     final c = r.crop;

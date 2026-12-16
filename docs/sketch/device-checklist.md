@@ -113,3 +113,16 @@ Also check (S4-2b finger policy, provisional):
 - In an open text field: place the cursor and select text with a finger and with the pen; type with the Samsung Keyboard (Vietnamese Telex or VNI); a tap outside the text ends editing and does nothing else.
 - A double tap on a note with the pen or a finger starts editing.
 - The diagnostics export records `touchInteracts (mode policy)`.
+
+# S4-3 build: images and frames (steps 20 to 23)
+
+Installed on the Note10+ over Wi-Fi debugging on 2026-12-16: version `0.5.0+6 (S4-3)`, commit `c5243ef-uncommitted-S4-3`. A sample image was copied to `Android/data/dev.sketch.sketch_example/files/Sketch/import/sample-frames.png`. To add your own photos, copy them to that folder (adb push or a file manager). The example app has no file picker.
+
+| Step | What to do | What to note |
+|---|---|---|
+| 20 Insert images | Toolbar **Insert image**, pick the sample and one of your own camera photos (several MB). Insert the same photo twice | The time shown in the message; whether the photo appears at once or after a moment; whether two copies of one photo save as one image (file size) |
+| 21 Edit images | Move, resize (corners keep the aspect ratio; Shift is not available on the phone), rotate, delete and undo, with the pen and with a finger in whiteboard mode | Anything that feels wrong |
+| 22 Frames | Frame tool (toolbar), drag a frame. Select some objects, **Frames** menu, **Frame selection**. Drag the frame by its title; resize it; delete it (the content stays); undo | Does the content move with the frame, and only its members? Is the title easy to grab? |
+| 23 Save, reopen, damage | Save, reopen, check the images. Copy the .skch to the PC if possible | Do the images come back? |
+
+Also note: memory or slowness with several large photos, and how long a reopen takes with images.

@@ -22,7 +22,7 @@ class HandleHit {
 /// Several elements or a group: the axis-aligned union of their document bounds, resized with [se.Transforms.scaleAbout]
 /// about the opposite handle (uniformly when something is rotated, because rigid frames cannot shear).
 class SelectionFrame {
-  SelectionFrame._(this.ids, this.box, this.toDocument, {required this.oriented});
+  SelectionFrame._(this.ids, this.box, this.toDocument, {required this.oriented, this.rotatable = true});
 
   /// Mouse and pen hover: handles are this many screen pixels from their centre.
   static const double mouseRadius = 7;
@@ -45,13 +45,17 @@ class SelectionFrame {
   /// True for a single element's own box (resizeLocal); false for a union of bounds (scaleAbout).
   final bool oriented;
 
+  /// False when the selection contains a frame: frames do not rotate (ADR-0014), so there is no rotation handle.
+  final bool rotatable;
+
   static SelectionFrame? of(se.Scene scene, List<String> ids) {
     if (ids.isEmpty) return null;
+    final rotatable = !ids.any((id) => scene.element(id) is se.FrameElement);
     if (ids.length == 1) {
       final e = scene.element(ids.single);
       if (e != null && e is! se.GroupElement) {
         final b = se.geometryBox(e);
-        if (b != null && b.isFinite) return SelectionFrame._(ids, b, scene.documentAffine(e.id), oriented: true);
+        if (b != null && b.isFinite) return SelectionFrame._(ids, b, scene.documentAffine(e.id), oriented: true, rotatable: rotatable);
       }
     }
     final u = se.Rect.unionAll([
@@ -59,7 +63,7 @@ class SelectionFrame {
         if (scene.documentBounds(id) case final b?) b
     ]);
     if (u == null || !u.isFinite) return null;
-    return SelectionFrame._(ids, u, se.Affine.identity, oriented: false);
+    return SelectionFrame._(ids, u, se.Affine.identity, oriented: false, rotatable: rotatable);
   }
 
   /// Document position of the point at (hx, hy) on the box (-1 left/top, 0 middle, 1 right/bottom).
@@ -144,8 +148,10 @@ class SelectionFrame {
   /// the nearest wins.
   HandleHit? hitHandle(se.ViewTransform v, double sx, double sy, {bool touch = false, ui.Size? viewport}) {
     final r = touch ? touchRadius : mouseRadius;
-    final (rx, ry) = rotationHandleScreen(v, viewport: viewport);
-    if (_d2(rx, ry, sx, sy) <= r * r) return const HandleHit(0, 0, isRotation: true);
+    if (rotatable) {
+      final (rx, ry) = rotationHandleScreen(v, viewport: viewport);
+      if (_d2(rx, ry, sx, sy) <= r * r) return const HandleHit(0, 0, isRotation: true);
+    }
     HandleHit? best;
     var bestD = double.infinity;
     var bestCorner = false;
@@ -182,13 +188,15 @@ class SelectionFrame {
     canvas.drawPath(outline, line);
     if (!showHandles) return;
 
-    final ((rx, ry), (sx, sy)) = rotationHandle(v, viewport: viewport);
-    final rot = ui.Offset(rx + dx * v.scale, ry + dy * v.scale);
-    final stem = ui.Offset(sx + dx * v.scale, sy + dy * v.scale);
-    if (stem != rot) canvas.drawLine(stem, rot, line);
     final fill = ui.Paint()..color = const ui.Color(0xFFFFFFFF);
-    canvas.drawCircle(rot, handleSize / 2 + 1, fill);
-    canvas.drawCircle(rot, handleSize / 2 + 1, line);
+    if (rotatable) {
+      final ((rx, ry), (sx, sy)) = rotationHandle(v, viewport: viewport);
+      final rot = ui.Offset(rx + dx * v.scale, ry + dy * v.scale);
+      final stem = ui.Offset(sx + dx * v.scale, sy + dy * v.scale);
+      if (stem != rot) canvas.drawLine(stem, rot, line);
+      canvas.drawCircle(rot, handleSize / 2 + 1, fill);
+      canvas.drawCircle(rot, handleSize / 2 + 1, line);
+    }
     for (final (hx, hy) in handles(v)) {
       final r = ui.Rect.fromCenter(center: scr(hx, hy), width: handleSize, height: handleSize);
       canvas.drawRect(r, fill);

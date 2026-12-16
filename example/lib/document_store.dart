@@ -28,6 +28,9 @@ class DocumentStore {
 
   Directory get diagnostics => Directory('${root.path}${Platform.pathSeparator}diagnostics');
 
+  /// Images to insert (the example app has no file picker).
+  Directory get imports => Directory('${root.path}${Platform.pathSeparator}import');
+
   Future<List<File>> list() async {
     final files = <File>[];
     await for (final e in root.list()) {

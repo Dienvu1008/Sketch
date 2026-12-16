@@ -1,3 +1,4 @@
+import 'assets.dart';
 import 'model.dart';
 
 /// The persisted aggregate: metadata plus the scene. View state (zoom, pan, selection, tool) is deliberately absent.
@@ -12,6 +13,7 @@ class SketchDocument {
     required this.scene,
     this.metadata = const {},
     this.extra = const {},
+    this.assets = AssetStore.empty,
   });
 
   /// Format version this build reads and writes natively.
@@ -28,7 +30,11 @@ class SketchDocument {
   /// Unknown top-level members kept so that data written by a newer minor revision is not lost on re-save.
   final Map<String, Object?> extra;
 
-  SketchDocument copyWith({String? title, String? description, DateTime? updatedAt, CanvasSettings? settings, Scene? scene, Map<String, Object?>? metadata}) => SketchDocument(
+  /// Image bytes and their status (ADR-0013). Not part of the scene JSON: SKCH stores them as asset blocks, a host store
+  /// keeps them elsewhere. Content-addressed, so undo and redo of image elements never need to touch it.
+  final AssetStore assets;
+
+  SketchDocument copyWith({String? title, String? description, DateTime? updatedAt, CanvasSettings? settings, Scene? scene, Map<String, Object?>? metadata, AssetStore? assets}) => SketchDocument(
         id: id,
         title: title ?? this.title,
         description: description ?? this.description,
@@ -38,5 +44,6 @@ class SketchDocument {
         scene: scene ?? this.scene,
         metadata: metadata ?? this.metadata,
         extra: extra,
+        assets: assets ?? this.assets,
       );
 }

@@ -338,14 +338,22 @@ class Edits {
 
   static Operation add(String layerId, Element e, {int? index}) => AddElement(e, layerId, index);
 
-  /// Removes the elements and everything inside any group among them.
+  /// Removes the elements and everything inside any group among them. A removed element also leaves the member list of
+  /// any frame that is kept, in the same batch (ADR-0014); removing a frame keeps its members where they are.
   static Operation remove(Scene s, Iterable<String> ids) {
     final top = _topmost(s, ids);
     final ops = <Operation>[];
+    final gone = <String>{};
     for (final id in top) {
       final sub = s.subtreeOf(id).reversed; // children before parents
       for (final x in sub) {
         ops.add(RemoveElement(x));
+        gone.add(x);
+      }
+    }
+    for (final e in s.elements.values) {
+      if (e is FrameElement && !gone.contains(e.id) && e.memberIds.any(gone.contains)) {
+        ops.add(ReplaceElement(e.copyWith(memberIds: [for (final m in e.memberIds) if (!gone.contains(m)) m]), opLabel: 'Delete'));
       }
     }
     return Batch(ops.length == 1 ? 'Delete' : 'Delete ${top.length} elements', ops);

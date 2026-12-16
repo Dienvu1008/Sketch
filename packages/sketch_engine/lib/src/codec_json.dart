@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'brush.dart';
+import 'assets.dart';
 import 'document.dart';
 import 'geometry.dart';
 import 'model.dart';
@@ -302,6 +303,7 @@ Map<String, Object?> _elementJson(Element e, InkSink ink, _StyleTable styles) {
         'mime': e.asset.mimeType,
         'pixelSize': [e.asset.pixelWidth, e.asset.pixelHeight],
         if (e.asset.sha256 != null) 'sha256': e.asset.sha256,
+        if (e.asset.byteLength > 0) 'byteLength': e.asset.byteLength,
       };
       m['size'] = [e.width, e.height];
       m['crop'] = e.crop == null ? null : [e.crop!.left, e.crop!.top, e.crop!.right, e.crop!.bottom];
@@ -311,6 +313,7 @@ Map<String, Object?> _elementJson(Element e, InkSink ink, _StyleTable styles) {
       m['size'] = [e.width, e.height];
       m['background'] = e.background;
       m['borderColor'] = e.borderColor;
+      m['members'] = e.memberIds;
     case GroupElement():
       m['children'] = e.childIds;
   }
@@ -322,7 +325,9 @@ Map<String, Object?> _elementJson(Element e, InkSink ink, _StyleTable styles) {
 
 /// Everything except the samples: the document structure as a JSON-compatible map with a fixed member order.
 /// [ink] decides how stroke samples appear.
-Map<String, Object?> documentToJson(SketchDocument d, {InkSink ink = _inline}) {
+/// [assetStorage] says where an asset's bytes are: an SKCH writer returns `{'block': i}`; the default says the bytes are
+/// not in this JSON (`{'storage': 'external'}`, with the host key if there is one). Image bytes never enter the JSON.
+Map<String, Object?> documentToJson(SketchDocument d, {InkSink ink = _inline, Map<String, Object?> Function(StoredAsset a)? assetStorage}) {
   final scene = d.scene;
   final order = <String>[];
   void visit(String id) {
@@ -372,12 +377,31 @@ Map<String, Object?> documentToJson(SketchDocument d, {InkSink ink = _inline}) {
     ],
     'brushes': styles.table,
     'elements': elementsJson,
+    if (!d.assets.isEmpty)
+      'assets': [
+        for (final a in (d.assets.all.toList()..sort((x, y) => x.ref.id.compareTo(y.ref.id))))
+          {
+            'id': a.ref.id,
+            'mime': a.ref.mimeType,
+            'pixelSize': [a.ref.pixelWidth, a.ref.pixelHeight],
+            'byteLength': a.ref.byteLength,
+            if (a.ref.sha256 != null) 'sha256': a.ref.sha256,
+            if (a.status != AssetStatus.ok) 'status': a.status.name,
+            if (a.problem != null && a.status != AssetStatus.ok) 'problem': a.problem,
+            ...(assetStorage ?? _externalStorage)(a),
+          }
+      ],
   };
   for (final x in d.extra.entries) {
     m.putIfAbsent(x.key, () => x.value);
   }
   return m;
 }
+
+Map<String, Object?> _externalStorage(StoredAsset a) => {'storage': 'external', if (a.hostKey != null) 'hostKey': a.hostKey};
+
+/// Bytes of an embedded asset block, or null when the block is absent or unreadable (with the reason).
+typedef AssetBlockReader = (Uint8List?, String?) Function(int block);
 
 /// Canonical JSON text. Deterministic: member order is fixed, elements follow z-order, numbers use the shortest text
 /// that parses back to the identical double. Meant for debugging and interchange; see the binary container for storage.
@@ -399,7 +423,8 @@ SketchDocument decodeDocumentJson(String text, {Map<int, Migration> migrations =
   return documentFromJson(root, migrations: migrations, limits: limits);
 }
 
-SketchDocument documentFromJson(Map<String, Object?> root, {Map<int, Migration> migrations = const {}, SceneLimits limits = const SceneLimits(), InkSource ink = _inline}) {
+SketchDocument documentFromJson(Map<String, Object?> root,
+    {Map<int, Migration> migrations = const {}, SceneLimits limits = const SceneLimits(), InkSource ink = _inline, AssetBlockReader? assetBlocks, AssetSource? assetSource}) {
   var json = root;
   final v = json['formatVersion'];
   if (json['format'] != 'sketch') throw SketchFormatException.single(r'$.format', 'not-sketch', 'not a sketch document');
@@ -502,13 +527,59 @@ SketchDocument documentFromJson(Map<String, Object?> root, {Map<int, Migration> 
     }
     elements[e.id] = e;
   }
+  final assets = _readAssets(r.list('assets', required: false), problems, assetBlocks, assetSource);
   final extra = r.rest();
   if (problems.any((p) => p.isError)) throw SketchFormatException(problems);
 
   final scene = Scene(layers: layers, elements: elements);
   final diags = validateScene(scene, limits: limits);
   if (diags.any((d) => d.isError)) throw SketchFormatException(diags);
-  return SketchDocument(id: id, title: title, description: description, createdAt: created, updatedAt: updated, settings: settings, scene: scene, metadata: metadata, extra: extra);
+  return SketchDocument(id: id, title: title, description: description, createdAt: created, updatedAt: updated, settings: settings, scene: scene, metadata: metadata, extra: extra, assets: assets);
+}
+
+/// Reads the asset manifest. Every entry is kept: bytes that check out are ok, others are damaged (kept as found) or
+/// missing. References without a manifest entry are reported by [assetDiagnostics]. A bad manifest entry is an error only
+/// when its id or type cannot be read at all.
+AssetStore _readAssets(List<Object?> list, List<Diagnostic> problems, AssetBlockReader? blocks, AssetSource? source) {
+  final map = <String, StoredAsset>{};
+  for (var i = 0; i < list.length; i++) {
+    final m = list[i];
+    final path = '\$.assets[$i]';
+    if (m is! Map<String, Object?>) {
+      problems.add(Diagnostic(Severity.error, path, 'wrong-type', 'expected an object'));
+      continue;
+    }
+    final ar = _R(m, path, problems);
+    final ps = ar.list('pixelSize');
+    final ref = AssetRef(ar.str('id'), ar.str('mime'), ps.isNotEmpty && ps[0] is int ? ps[0]! as int : 0, ps.length > 1 && ps[1] is int ? ps[1]! as int : 0,
+        sha256: ar.optStr('sha256'), byteLength: ar.integer('byteLength', def: 0));
+    ar.optStr('status');
+    ar.optStr('problem');
+    final hostKey = ar.optStr('hostKey');
+    final storage = ar.optStr('storage');
+    final block = ar.optInt('block');
+    ar.rest();
+    StoredAsset a;
+    if (block != null && blocks != null) {
+      final (bytes, why) = blocks(block);
+      a = bytes == null ? StoredAsset(ref, null, AssetStatus.missing, problem: why ?? 'asset block $block is unreadable') : verifyAsset(ref, bytes);
+      if (bytes != null && why != null) a = StoredAsset(ref, bytes, AssetStatus.damaged, problem: why);
+    } else if (source != null) {
+      a = verifyAsset(ref, source.bytesFor(ref, hostKey: hostKey), hostKey: hostKey);
+    } else {
+      a = StoredAsset(ref, null, AssetStatus.missing, problem: switch (storage) {
+            'none' => 'no bytes were available when the document was saved',
+            'embedded' => 'asset blocks are not available in this format (JSON)',
+            _ => 'the bytes are stored outside this document',
+          }, hostKey: hostKey);
+    }
+    if (map.containsKey(ref.id)) {
+      problems.add(Diagnostic(Severity.warning, '$path.id', 'duplicate-asset', 'asset ${ref.id} is listed twice; the first entry is used'));
+      continue;
+    }
+    map[ref.id] = a;
+  }
+  return AssetStore(map);
 }
 
 Element? _elementFromJson(Map<String, Object?> m, String path, List<Diagnostic> problems, InkSource ink, List<Map<String, Object?>> brushTable) {
@@ -696,7 +767,8 @@ Element? _elementFromJson(Map<String, Object?> m, String path, List<Diagnostic> 
       if (a != null) {
         final ar = _R(a, '$path.asset', problems);
         final ps = ar.list('pixelSize');
-        asset = AssetRef(ar.str('id'), ar.str('mime'), ps.isNotEmpty && ps[0] is int ? ps[0]! as int : 0, ps.length > 1 && ps[1] is int ? ps[1]! as int : 0, sha256: ar.optStr('sha256'));
+        asset = AssetRef(ar.str('id'), ar.str('mime'), ps.isNotEmpty && ps[0] is int ? ps[0]! as int : 0, ps.length > 1 && ps[1] is int ? ps[1]! as int : 0,
+            sha256: ar.optStr('sha256'), byteLength: ar.integer('byteLength', def: 0));
       }
       Rect? crop;
       final c = r.raw('crop');
@@ -708,7 +780,16 @@ Element? _elementFromJson(Map<String, Object?> m, String path, List<Diagnostic> 
       result = ImageElement(id: id, asset: asset, width: w, height: h, crop: crop, opacity: r.dbl('opacity', def: 1), frame: frame, locked: locked, name: name, refs: refs);
     case 'frame':
       final (w, h) = size();
-      result = FrameElement(id: id, title: r.str('title', def: ''), width: w, height: h, background: r.optInt('background'), borderColor: r.integer('borderColor', def: 0xFF8A8A8A), frame: frame, locked: locked, name: name, refs: refs);
+      final members = <String>[];
+      for (final x in r.list('members', required: false)) {
+        if (x is String) {
+          members.add(x);
+        } else {
+          problems.add(Diagnostic(Severity.error, '$path.members', 'wrong-type', 'members are element id strings'));
+        }
+      }
+      result = FrameElement(
+          id: id, title: r.str('title', def: ''), width: w, height: h, background: r.optInt('background'), borderColor: r.integer('borderColor', def: 0xFF8A8A8A), memberIds: members, frame: frame, locked: locked, name: name, refs: refs);
     case 'group':
       final ids = <String>[];
       for (final c in r.list('children')) {
@@ -731,8 +812,8 @@ Element? _elementFromJson(Map<String, Object?> m, String path, List<Diagnostic> 
     ShapeElement() => ShapeElement(id: result.id, kind: result.kind, width: result.width, height: result.height, cornerRadius: result.cornerRadius, points: result.points, fill: result.fill, stroke: result.stroke, strokeWidth: result.strokeWidth, opacity: result.opacity, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
     TextElement() => result.copyWith(extra: extra),
     StickyNoteElement() => result.copyWith(extra: extra),
-    ImageElement() => ImageElement(id: result.id, asset: result.asset, width: result.width, height: result.height, crop: result.crop, opacity: result.opacity, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
-    FrameElement() => FrameElement(id: result.id, title: result.title, width: result.width, height: result.height, background: result.background, borderColor: result.borderColor, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
+    ImageElement() => result.copyWith(extra: extra),
+    FrameElement() => result.copyWith(extra: extra),
     GroupElement() => GroupElement(id: result.id, childIds: result.childIds, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
   };
 }

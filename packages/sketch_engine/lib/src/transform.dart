@@ -102,6 +102,7 @@ class Transforms {
       final p = s.placementOf(id);
       if (p == null || !p.isLayer) throw OperationRejected('$id is not a top-level element');
       final e = s.elements[id]!;
+      if (e is FrameElement) throw OperationRejected('frames do not rotate');
       final (nx, ny) = _rotate(e.frame.x, e.frame.y, px, py, radians);
       ops.add(ReplaceElement(e.withFrame(Frame(nx, ny, e.frame.rotation + radians)), opLabel: 'Rotate'));
     }
@@ -170,6 +171,12 @@ class Transforms {
   /// the copies go just above the topmost original of that layer, in the originals' order. Returns the operation and the
   /// ids of the new top-level copies.
   static (Operation, List<String>) duplicate(Scene s, Iterable<String> ids, String Function() newId, {double dx = 16, double dy = 16}) {
+    final (op, map) = duplicateMapped(s, ids, newId, dx: dx, dy: dy);
+    return (op, map.values.toList());
+  }
+
+  /// As [duplicate], with the id of each top-level copy keyed by its original's id (in paint order).
+  static (Operation, Map<String, String>) duplicateMapped(Scene s, Iterable<String> ids, String Function() newId, {double dx = 16, double dy = 16}) {
     final list = ids.where((id) => s.placementOf(id)?.isLayer ?? false).toSet().toList();
     if (list.isEmpty) throw OperationRejected('nothing to duplicate');
     list.sort((a, b) => _paintIndex(s, a).compareTo(_paintIndex(s, b)));
@@ -179,12 +186,12 @@ class Transforms {
       insertAt[p.containerId] = math.max(insertAt[p.containerId] ?? 0, p.index + 1);
     }
     final ops = <Operation>[];
-    final created = <String>[];
+    final created = <String, String>{};
     for (final id in list) {
       final layer = s.placementOf(id)!.containerId;
       final e = s.elements[id]!;
       final copyId = newId();
-      created.add(copyId);
+      created[id] = copyId;
       _addCopy(s, e, copyId, newId, ops, container: layer, index: insertAt[layer]!, offset: (dx, dy));
       insertAt[layer] = insertAt[layer]! + 1;
     }
@@ -208,8 +215,9 @@ class Transforms {
         ShapeElement() => ShapeElement(id: id, kind: e.kind, width: e.width, height: e.height, cornerRadius: e.cornerRadius, points: e.points, fill: e.fill, stroke: e.stroke, strokeWidth: e.strokeWidth, opacity: e.opacity, frame: e.frame, name: e.name, refs: e.refs, extra: e.extra),
         TextElement() => e.copyWith(id: id),
         StickyNoteElement() => e.copyWith(id: id),
-        ImageElement() => ImageElement(id: id, asset: e.asset, width: e.width, height: e.height, crop: e.crop, opacity: e.opacity, frame: e.frame, name: e.name, refs: e.refs, extra: e.extra),
-        FrameElement() => FrameElement(id: id, title: e.title, width: e.width, height: e.height, background: e.background, borderColor: e.borderColor, frame: e.frame, name: e.name, refs: e.refs, extra: e.extra),
+        ImageElement() => e.copyWith(id: id, locked: false),
+        // A copied frame starts empty; [Frames.duplicate] fills in the copies of its members.
+        FrameElement() => e.copyWith(id: id, memberIds: const [], locked: false),
         GroupElement() => throw StateError('groups are copied by _copyTree'),
       };
 

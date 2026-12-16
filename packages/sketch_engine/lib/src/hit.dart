@@ -29,6 +29,20 @@ class SceneHitTester {
   /// Topmost visible, unlocked element under (x, y) within [radius] document units, or null.
   /// Elements in hidden or locked layers are skipped unless [includeLocked].
   String? hitPoint(double x, double y, {double radius = 0, bool includeLocked = false}) {
+    // Frame title bars come first: frames sit at the back of their layer, and content placed over a title must not
+    // make the frame impossible to pick up (ADR-0014).
+    for (var li = scene.layers.length - 1; li >= 0; li--) {
+      final layer = scene.layers[li];
+      if (!layer.visible || (layer.locked && !includeLocked)) continue;
+      for (var i = layer.elementIds.length - 1; i >= 0; i--) {
+        final e = scene.elements[layer.elementIds[i]];
+        if (e is! FrameElement || (e.locked && !includeLocked)) continue;
+        final inv = e.frame.toAffine().invert();
+        if (inv == null) continue;
+        final (lx, ly) = inv.apply(x, y);
+        if (ly <= 0 && ly >= -FrameElement.titleHeight - radius && lx >= -radius && lx <= e.width + radius) return e.id;
+      }
+    }
     for (var li = scene.layers.length - 1; li >= 0; li--) {
       final layer = scene.layers[li];
       if (!layer.visible || (layer.locked && !includeLocked)) continue;
@@ -61,6 +75,13 @@ class SceneHitTester {
         return _inkHit(e, lx, ly, radius) ? id : null;
       case ShapeElement():
         return _shapeHit(e, lx, ly, radius) ? id : null;
+      case FrameElement():
+        // A frame is a region, not a surface (ADR-0014): only its title bar and its border select it, so a tap inside
+        // reaches the content (or nothing).
+        final tol = radius + 4;
+        final inTitle = ly <= 0 && ly >= -FrameElement.titleHeight - radius && lx >= -radius && lx <= e.width + radius;
+        final inner = lx > tol && ly > tol && lx < e.width - tol && ly < e.height - tol;
+        return inTitle || !inner ? id : null;
       default:
         return id;
     }
@@ -157,7 +178,8 @@ class SceneHitTester {
     if (hit) out.add(id);
   }
 
-  /// Top-level or nested elements whose document bounds overlap [r] (marquee selection by bounds).
+  /// Top-level elements whose document bounds overlap [r] (marquee selection by bounds). A frame is taken only when the
+  /// rectangle encloses it completely, so a box drawn inside a frame selects its content, not the frame.
   List<String> idsInRect(Rect r) {
     final out = <String>[];
     for (final layer in scene.layers) {
@@ -165,7 +187,8 @@ class SceneHitTester {
       for (final id in layer.elementIds) {
         final b = scene.documentBounds(id);
         final e = scene.elements[id];
-        if (b != null && e != null && !e.locked && b.overlaps(r)) out.add(id);
+        if (b == null || e == null || e.locked) continue;
+        if (e is FrameElement ? (r.left <= b.left && r.top <= b.top && r.right >= b.right && r.bottom >= b.bottom) : b.overlaps(r)) out.add(id);
       }
     }
     return out;

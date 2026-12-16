@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:sketch_engine/sketch_engine.dart' as se;
 
+import '../asset_images.dart';
 import '../flutter_sink.dart';
 import '../gesture_proxy.dart';
 import '../layered_cache.dart';
@@ -13,7 +14,7 @@ import '../scene_painter.dart';
 import '../text_layout.dart';
 import 'selection_handles.dart';
 
-enum SketchTool { pen, eraser, select, pan, shape, text, sticky }
+enum SketchTool { pen, eraser, select, pan, shape, text, sticky, frame }
 
 /// Two ways of using the same scene: Sketch (pen first) and Whiteboard (select first, shapes and objects). The mode
 /// changes defaults and the tool bar, never the data.
@@ -101,7 +102,7 @@ class EditorNotice {
   final bool isError;
 }
 
-enum _Gesture { none, drawing, erasing, marquee, pressing, dragging, panning, creatingShape, creatingText, resizing, rotating }
+enum _Gesture { none, drawing, erasing, marquee, pressing, dragging, panning, creatingShape, creatingText, creatingFrame, resizing, rotating }
 
 /// State and behavior of the editor, independent of any widget. A [SketchCanvas] shows it and feeds it pointer events;
 /// a host application owns persistence and passes documents in and out.
@@ -120,6 +121,7 @@ class SketchEditorController extends ChangeNotifier {
   })  : _arbitration = arbitration,
         _mode = mode,
         cache = LayeredSceneCache(proxyConfig) {
+    images = AssetImageCache(() => _assets, onDecoded: _imagesChanged);
     _arbiter = se.PointerArbiter(effectiveArbitration);
     _tool = mode == EditorMode.sketch ? SketchTool.pen : SketchTool.select;
     load(document ?? newDocument());
@@ -164,19 +166,79 @@ class SketchEditorController extends ChangeNotifier {
     _rebuildArbiter();
     cache.invalidate();
     paths = PathCache();
+    _assets = doc.assets;
+    images.clear();
     _pendingFit = true;
     _bumpScene();
+    for (final p in se.assetDiagnostics(doc.scene, doc.assets)) {
+      _notice(EditorNotice('${p.status == se.AssetStatus.missing ? 'An image is missing' : 'An image is damaged'} (${p.reason}). Its placeholder is kept; nothing was removed.', isError: true));
+    }
   }
 
   /// The document as it should be saved now (scene and metadata, updatedAt set to now). A text edit in progress is
   /// committed first, so an autosave never loses typed text.
   se.SketchDocument snapshot() {
     if (isEditingText) commitTextEdit();
-    return _document.copyWith(scene: scene, updatedAt: DateTime.now().toUtc());
+    return _document.copyWith(scene: scene, updatedAt: DateTime.now().toUtc(), assets: _assets);
   }
 
-  /// Encodes [snapshot] in the provisional SKCH container.
+  /// Encodes [snapshot] in the provisional SKCH container, with the image bytes embedded (a standalone file).
   Uint8List encode() => se.encodeDocumentBinary(snapshot());
+
+  /// As [encode], with what happened to each image (ADR-0013). A host must ask before overwriting a file when the report
+  /// is lossy (damaged or missing images).
+  (Uint8List, se.AssetSaveReport) encodeWithReport({bool embedAssets = true}) => se.encodeDocumentBinaryWithReport(snapshot(), embedAssets: embedAssets);
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Images (ADR-0013)
+
+  se.AssetStore _assets = se.AssetStore.empty;
+
+  /// The document's image assets (bytes and status). Grows during a session; unreferenced ones are dropped at save.
+  se.AssetStore get assets => _assets;
+
+  /// Decoded images for display, bounded in memory.
+  late final AssetImageCache images;
+
+  /// Import limits, provisional (ADR-0013 defaults).
+  se.AssetLimits assetLimits = const se.AssetLimits();
+
+  void _imagesChanged() {
+    if (_disposed) return;
+    // The cached bitmaps may show placeholders where an image has now been decoded.
+    cache.invalidate();
+    _bumpScene();
+  }
+
+  /// Adds an image from its file bytes: validated by content (not by file name), hashed, stored once however often it
+  /// is inserted, placed centred at document point [at] (default: the middle of the view) at one document unit per
+  /// pixel, scaled down to fit half the view. One undo step. Returns the new element id, or null with a notice.
+  String? insertImage(Uint8List bytes, {(double, double)? at, String? name}) {
+    final problem = _drawableLayerProblem();
+    if (problem != null) {
+      _notice(EditorNotice(problem, isError: true));
+      return null;
+    }
+    final r = se.importImage(bytes, limits: assetLimits);
+    if (!r.ok) {
+      _notice(EditorNotice(r.refusal!, isError: true));
+      return null;
+    }
+    final a = r.asset!;
+    _assets = _assets.put(a);
+    final w = a.ref.pixelWidth.toDouble(), h = a.ref.pixelHeight.toDouble();
+    final fitW = _viewport.isEmpty ? 600.0 : _viewport.width / 2 / _view.scale, fitH = _viewport.isEmpty ? 600.0 : _viewport.height / 2 / _view.scale;
+    final k = math.min(1.0, math.min(fitW / w, fitH / h));
+    final c = at ?? _view.toDocument(_viewport.width / 2, _viewport.height / 2);
+    final id = newId('image');
+    final el = se.ImageElement(id: id, asset: a.ref, width: w * k, height: h * k, name: name, frame: se.Frame(c.$1 - w * k / 2, c.$2 - h * k / 2));
+    if (!_apply(se.Edits.add(_activeLayerId, el))) return null;
+    if (_mode == EditorMode.whiteboard) {
+      _tool = SketchTool.select;
+      select([id]);
+    }
+    return id;
+  }
 
   /// Call after the host has stored [snap] successfully.
   void markSaved(se.SketchDocument snap) {
@@ -383,7 +445,8 @@ class SketchEditorController extends ChangeNotifier {
     if (ids.isEmpty) return;
     final off = 16 / _view.scale;
     try {
-      final (op, created) = se.Transforms.duplicate(scene, ids, () => newId('copy'), dx: off, dy: off);
+      // A duplicated frame brings copies of its members (ADR-0014).
+      final (op, created) = se.Frames.duplicate(scene, ids, () => newId('copy'), dx: off, dy: off);
       if (_apply(op)) select(created);
     } on se.OperationRejected catch (e) {
       _notice(EditorNotice(e.message, isError: true));
@@ -593,7 +656,7 @@ class SketchEditorController extends ChangeNotifier {
   double get liveStrokeScale => _gesture == _Gesture.drawing ? _strokeScale : _view.scale;
 
   /// The tool a finger uses in whiteboard mode: the creation tools and pan when chosen explicitly, otherwise select (a finger never inks or erases).
-  SketchTool get _fingerTool => switch (_tool) { SketchTool.shape || SketchTool.text || SketchTool.sticky || SketchTool.pan => _tool, _ => SketchTool.select };
+  SketchTool get _fingerTool => switch (_tool) { SketchTool.shape || SketchTool.text || SketchTool.sticky || SketchTool.frame || SketchTool.pan => _tool, _ => SketchTool.select };
 
   void _begin(se.PointerSample s, bool invertedPen, {bool interact = false}) {
     final doc = _view.toDocument(s.x, s.y);
@@ -622,6 +685,16 @@ class SketchEditorController extends ChangeNotifier {
         _gesture = _Gesture.creatingShape;
         _strokeScale = _view.scale;
         _creating = _shapeAt(doc);
+        _bumpOverlay();
+      case SketchTool.frame:
+        final problem = _drawableLayerProblem();
+        if (problem != null) {
+          _notice(EditorNotice(problem, isError: true));
+          _gesture = _Gesture.none;
+          return;
+        }
+        _gesture = _Gesture.creatingFrame;
+        _creatingFrame = _frameBox(doc);
         _bumpOverlay();
       case SketchTool.text:
       case SketchTool.sticky:
@@ -721,7 +794,8 @@ class SketchEditorController extends ChangeNotifier {
       _selectionChanged(urgent: true);
     }
     _clearPending();
-    _dragIds = _editable.toSet();
+    // Moving a frame moves its members in the same step (ADR-0014); locked members stay.
+    _dragIds = {for (final id in se.Frames.withMembers(scene, _editable)) if (scene.element(id) case final e? when !e.locked) id};
     if (_dragIds.isEmpty) {
       _gesture = _Gesture.none;
       return;
@@ -760,6 +834,79 @@ class SketchEditorController extends ChangeNotifier {
     _pendingWasSelected = false;
     _pressScreen = null;
   }
+  se.Rect? _creatingFrame;
+
+  /// The frame being drawn with the frame tool (document box), shown by the overlay.
+  se.Rect? get creatingFrame => _creatingFrame;
+
+  se.Rect _frameBox((double, double) cur) {
+    final st = _gestureStartDoc!;
+    return se.Rect(math.min(st.$1, cur.$1), math.min(st.$2, cur.$2), math.max(st.$1, cur.$1), math.max(st.$2, cur.$2));
+  }
+
+  String _nextFrameTitle() => 'Frame ${scene.elements.values.whereType<se.FrameElement>().length + 1}';
+
+  bool _applyOrNoticeOk(se.Operation Function() build) {
+    try {
+      return _apply(build());
+    } on se.OperationRejected catch (e) {
+      _notice(EditorNotice(e.message, isError: true));
+      return false;
+    }
+  }
+
+  /// The single frame among the selection, if exactly one is selected.
+  se.FrameElement? get _selectedFrame {
+    final fs = [for (final id in _editable) if (scene.element(id) case final se.FrameElement f) f];
+    return fs.length == 1 ? fs.single : null;
+  }
+
+  /// True when the selection can be framed or added to a frame (some top-level non-frame elements are selected).
+  bool get canFrameSelection => _editable.any((id) => scene.element(id) is! se.FrameElement);
+
+  /// New frame around the selected elements, which become its members (one undo step). The frame is selected.
+  void frameSelection() {
+    final ids = [for (final id in _editable) if (scene.element(id) is! se.FrameElement) id];
+    if (ids.isEmpty) return;
+    final id = newId('frame');
+    final layer = _layerOf(ids.first) ?? _activeLayerId;
+    if (_applyOrNoticeOk(() => se.Frames.createFromSelection(scene, id, ids, layer, title: _nextFrameTitle()))) select([id]);
+  }
+
+  /// With one frame and other elements selected: the others join that frame.
+  void addSelectionToFrame() {
+    final f = _selectedFrame;
+    if (f == null) {
+      _notice(const EditorNotice('Select one frame together with the elements to add to it.', isError: true));
+      return;
+    }
+    final others = [for (final id in _editable) if (id != f.id) id];
+    if (others.isEmpty) return;
+    _applyOrNoticeOk(() => se.Frames.addMembers(scene, f.id, others));
+    notifyListeners();
+  }
+
+  /// The selected elements leave their frames (nothing moves).
+  void removeSelectionFromFrame() {
+    final ids = [for (final id in _editable) if (scene.element(id) is! se.FrameElement) id];
+    if (ids.isEmpty) return;
+    _applyOrNoticeOk(() => se.Frames.removeMembers(scene, ids));
+    notifyListeners();
+  }
+
+  /// Deletes the selected frames together with their members (plain delete keeps the members).
+  void deleteFramesWithContents() {
+    final fs = [for (final id in _editable) if (scene.element(id) is se.FrameElement) id];
+    if (fs.isEmpty) return;
+    if (_applyOrNoticeOk(() => se.Frames.deleteWithContents(scene, fs))) {
+      _selection.clear();
+      _selectionChanged();
+    }
+  }
+
+  /// The frame that lists [id], for the tool bar and diagnostics.
+  se.FrameElement? frameOf(String id) => se.Frames.frameOf(scene, id);
+
   se.ShapeElement _shapeAt((double, double) cur) {
     final st = _gestureStartDoc!;
     return se.shapeFromDrag(
@@ -788,6 +935,9 @@ class SketchEditorController extends ChangeNotifier {
         _bumpOverlay();
       case _Gesture.creatingText:
         break;
+      case _Gesture.creatingFrame:
+        _creatingFrame = _frameBox(doc);
+        _bumpOverlay();
       case _Gesture.erasing:
         _eraseAt(_lastDoc ?? doc, doc);
       case _Gesture.marquee:
@@ -828,7 +978,7 @@ class SketchEditorController extends ChangeNotifier {
     try {
       final op = _gesture == _Gesture.rotating
           ? f.rotateOp(scene, h, _gestureStartDoc!, doc, snap: constrain)
-          : f.resizeOp(scene, h, _grabbed(f, h, doc), proportional: constrain);
+          : f.resizeOp(scene, h, _grabbed(f, h, doc), proportional: _keepsAspect(f) ? !constrain : constrain);
       final fitted = op == null ? null : _refitText(op, h, f.oriented);
       _previewOp = fitted;
       _preview = fitted?.apply(scene).scene;
@@ -838,6 +988,9 @@ class SketchEditorController extends ChangeNotifier {
     _bumpScene(keepCache: true);
     _bumpOverlay();
   }
+
+  /// A single image keeps its aspect ratio on a corner unless Shift is held (other objects: the reverse).
+  bool _keepsAspect(SelectionFrame f) => f.oriented && scene.element(f.ids.single) is se.ImageElement;
 
   /// Where the handle should be: its start position moved by the pointer's travel. A touch that grabbed the handle a few
   /// pixels off its centre therefore does not make the box jump to the finger.
@@ -887,6 +1040,19 @@ class SketchEditorController extends ChangeNotifier {
       case _Gesture.creatingText:
         _gesture = _Gesture.none;
         _finishTextTap(s);
+      case _Gesture.creatingFrame:
+        _gesture = _Gesture.none;
+        final box = _frameBox(_view.toDocument(s.x, s.y));
+        _creatingFrame = null;
+        if (box.width * _view.scale >= 12 && box.height * _view.scale >= 12) {
+          final id = newId('frame');
+          // An empty frame: membership is explicit (ADR-0014), so nothing joins it by being inside.
+          if (_applyOrNoticeOk(() => se.Frames.create(scene, id, box, _activeLayerId, title: _nextFrameTitle())) && _mode == EditorMode.whiteboard) {
+            _tool = SketchTool.select;
+            select([id]);
+          }
+        }
+        _bumpOverlay();
       case _Gesture.erasing:
         _gesture = _Gesture.none;
         history.end();
@@ -971,6 +1137,7 @@ class SketchEditorController extends ChangeNotifier {
     _recorder = null;
     _marquee = null;
     _creating = null;
+    _creatingFrame = null;
     _preview = null;
     _previewOp = null;
     _handle = null;
@@ -1338,7 +1505,9 @@ class SketchEditorController extends ChangeNotifier {
   List<int> _selectionIndices() {
     final pending = _gesture == _Gesture.pressing ? _pendingId : null;
     final replaces = pending != null && !_pendingWasSelected && !additive;
-    final ids = replaces ? {pending} : {..._selection, if (pending != null) pending};
+    final picked = replaces ? {pending} : {..._selection, if (pending != null) pending};
+    // Members of a frame move with it, so they must be live too; during a drag, everything that moves.
+    final ids = {...se.Frames.withMembers(scene, picked), if (_gesture == _Gesture.dragging) ..._dragIds};
     if (ids.isEmpty) return const [];
     final order = paintOrder(scene);
     return [
@@ -1470,6 +1639,9 @@ class SketchEditorController extends ChangeNotifier {
     _captureAgain = false;
     final (lo, hi) = _desiredSplit();
     if (cacheUpToDate) return;
+    // A live range larger than the cache can serve (for example a frame whose members are spread through the z-order)
+    // would only cost a capture: keep the current bitmap, and the gesture draws vectors.
+    if (hi - lo > cache.maxLive && cache.hasImage) return;
     // Chunked while the current bitmap can serve the view and nothing is waiting for the new live range; one-shot otherwise
     // (a drag in progress would draw every chunk interval as vectors; ADR-0016).
     final servingNow = !_urgentCapture && cache.canServe(scene, _view, _viewport, _pixelRatio);
@@ -1481,6 +1653,7 @@ class SketchEditorController extends ChangeNotifier {
         viewport: _viewport,
         pixelRatio: _pixelRatio,
         paths: paths,
+        images: images,
         liveStart: lo,
         liveEnd: hi,
         chunkBudgetMicros: servingNow ? 6000 : 1 << 40,
@@ -1500,6 +1673,7 @@ class SketchEditorController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    images.dispose();
     _captureTimer?.cancel();
     cache.dispose();
     committedTick.dispose();
@@ -1531,13 +1705,13 @@ class CommittedLayerPainter extends CustomPainter {
   @override
   void paint(ui.Canvas canvas, ui.Size size) {
     if (c.shouldServeProxy()) {
-      c.cache.paint(canvas, size, c.committedScene, c.view, paths: c.paths, images: images, transformOf: c.dragTransform, live: _live, background: background);
+      c.cache.paint(canvas, size, c.committedScene, c.view, paths: c.paths, images: images ?? c.images, transformOf: c.dragTransform, live: _live, background: background);
       c.proxyFrames++;
       return;
     }
     canvas.drawRect(ui.Offset.zero & size, ui.Paint()..color = background);
     final v = c.view;
-    final sink = FlutterRenderSink(canvas, v, paths: c.paths, images: images);
+    final sink = FlutterRenderSink(canvas, v, paths: c.paths, images: images ?? c.images);
     se.walkScene(c.committedScene, sink,
         options:
             se.RenderOptions(viewRect: v.visibleDocument(size.width, size.height), lodTolerance: c.lod.toleranceFor(v.scale), transformOf: c.dragTransform));
@@ -1566,6 +1740,19 @@ class OverlayPainter extends CustomPainter {
             creating.id: creating
           }),
           FlutterRenderSink(canvas, v));
+    }
+    final fb = c.creatingFrame;
+    if (fb != null) {
+      final (l, t) = v.toScreen(fb.left, fb.top);
+      final (r, b) = v.toScreen(fb.right, fb.bottom);
+      final rect = ui.Rect.fromLTRB(l, t, r, b);
+      canvas.drawRect(rect, ui.Paint()..color = accent.withValues(alpha: 0.06));
+      canvas.drawRect(
+          rect,
+          ui.Paint()
+            ..style = ui.PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..color = accent);
     }
     final f = c.selectionFrame;
     if (f != null) {

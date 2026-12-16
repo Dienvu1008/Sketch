@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -31,7 +32,7 @@ const _words = [
 
 /// Mixed editor scene: about 80 % strokes (30 % at half opacity), 8 % shapes, 7 % text boxes (one to three lines,
 /// Vietnamese and English, some bold or rotated), 5 % sticky notes. [dense] packs everything into a quarter of the area.
-se.Scene editorScene(int n, {bool dense = false, int seed = 5}) {
+se.Scene editorScene(int n, {bool dense = false, int seed = 5, List<se.AssetRef> images = const [], bool frames = false}) {
   final rng = math.Random(seed);
   final side = sideOf(n, dense: dense);
   final ids = <String>[];
@@ -41,7 +42,7 @@ se.Scene editorScene(int n, {bool dense = false, int seed = 5}) {
     final x = rng.nextDouble() * side, y = rng.nextDouble() * side;
     final k = rng.nextDouble();
     se.Element e;
-    if (k < 0.80) {
+    if (k < 0.78) {
       final pts = <se.StrokeSample>[];
       var px = 0.0, py = 0.0, h = rng.nextDouble() * 6.28, c = 0.0;
       final len = 40 + rng.nextInt(120);
@@ -53,18 +54,39 @@ se.Scene editorScene(int n, {bool dense = false, int seed = 5}) {
         py += math.sin(h) * 2.5;
       }
       e = se.InkStrokeElement(id: 'e$i', ink: se.InkData.fromSamples(pts), brush: se.BrushConfig(width: 2 + rng.nextDouble() * 4), color: colors[i % 5], opacity: rng.nextDouble() < 0.3 ? 0.5 : 1, frame: se.Frame(x, y));
-    } else if (k < 0.88) {
+    } else if (k < 0.86) {
       e = se.ShapeElement(id: 'e$i', kind: se.ShapeKind.values[rng.nextInt(4)], width: 40 + rng.nextDouble() * 120, height: 30 + rng.nextDouble() * 90, fill: rng.nextBool() ? 0x803D5AFE : 0xFFFFE08A, stroke: 0xFF202020, frame: se.Frame(x, y, rng.nextDouble() < 0.2 ? rng.nextDouble() : 0));
-    } else if (k < 0.95) {
+    } else if (k < 0.92) {
       final t = se.TextElement(id: 'e$i', text: _words[i % _words.length], fontSize: 14 + rng.nextInt(3) * 4.0, fontWeight: rng.nextDouble() < 0.3 ? 700 : 400, width: 150, height: 40, padding: 4, autoHeight: true, frame: se.Frame(x, y, rng.nextDouble() < 0.15 ? (rng.nextDouble() - 0.5) * 0.6 : 0));
       e = t.copyWith(height: SketchEditorController.fitTextHeight(t));
-    } else {
+    } else if (k < 0.96 || images.isEmpty) {
       e = se.StickyNoteElement(id: 'e$i', title: rng.nextBool() ? 'Việc cần làm' : null, text: _words[(i + 1) % _words.length], color: const [0xFFFFE08A, 0xFFB5E3FF, 0xFFC8F2C2, 0xFFFFC1CC][i % 4], width: 160, height: 140, fontSize: 15, frame: se.Frame(x, y));
+    } else {
+      final a = images[i % images.length];
+      e = se.ImageElement(id: 'e$i', asset: a, width: 180, height: 180 * a.pixelHeight / a.pixelWidth, opacity: rng.nextDouble() < 0.3 ? 0.8 : 1, frame: se.Frame(x, y));
     }
     els[e.id] = e;
     ids.add(e.id);
   }
-  return se.Scene(layers: [se.Layer(id: 'layer-1', elementIds: ids)], elements: els);
+  var scene = se.Scene(layers: [se.Layer(id: 'layer-1', elementIds: ids)], elements: els);
+  if (frames) {
+    // One frame per 250 elements, around ten consecutive elements (explicit members), at the back of the layer.
+    // Members are the seed element and its nine nearest neighbours, so a frame is a local region as on a real board.
+    final pos = {for (final e in els.values) e.id: (e.frame.x, e.frame.y)};
+    final taken = <String>{};
+    for (var f = 0; f * 250 < n; f++) {
+      final seed = pos['e${f * 250}']!;
+      final near = (pos.entries.where((p) => !taken.contains(p.key)).toList()
+            ..sort((a, b) => ((a.value.$1 - seed.$1) * (a.value.$1 - seed.$1) + (a.value.$2 - seed.$2) * (a.value.$2 - seed.$2))
+                .compareTo((b.value.$1 - seed.$1) * (b.value.$1 - seed.$1) + (b.value.$2 - seed.$2) * (b.value.$2 - seed.$2))))
+          .take(10)
+          .map((p) => p.key)
+          .toList();
+      taken.addAll(near);
+      scene = se.Frames.createFromSelection(scene, 'frame$f', near, 'layer-1', title: 'Khung $f').apply(scene).scene;
+    }
+  }
+  return scene;
 }
 
 double sideOf(int n, {bool dense = false}) => math.sqrt(n / 0.0009) * (dense ? 0.5 : 1);
@@ -212,22 +234,24 @@ class _EditorBenchPageState extends State<EditorBenchPage> {
 
   Future<void> _run() async {
     setState(() => _status = 'running');
+    final view = View.of(context);
+    await _settle(500);
     final env = <String, Object?>{
       'when': DateTime.now().toIso8601String(),
       'os': Platform.operatingSystem,
       'osVersion': Platform.operatingSystemVersion,
       'cpus': Platform.numberOfProcessors,
       'buildMode': kReleaseMode ? 'release' : (kProfileMode ? 'profile' : 'debug'),
-      'devicePixelRatio': View.of(context).devicePixelRatio,
+      'devicePixelRatio': view.devicePixelRatio,
       'logicalSize': [_size.width, _size.height],
-      'displayRefreshHz': View.of(context).display.refreshRate,
+      'displayRefreshHz': view.display.refreshRate,
       'font': bundledFontFamily,
       'cacheConfig': {'minElements': c.cache.config.minElements, 'maxBytes': c.cache.config.maxBytes, 'overscan': c.cache.config.overscan, 'maxLive': c.cache.maxLive},
-      'scene': 'editorScene: 80 % strokes (30 % at half opacity), 8 % shapes, 7 % text boxes, 5 % sticky notes; one layer',
+      'scene': 'editorScene: 78 % strokes (30 % at half opacity), 8 % shapes, 6 % text boxes, 4 % sticky notes, 4 % images (4 shared 1024x768 PNGs, 30 % translucent), one frame per 250 elements with 10 members; one layer',
       'driver': 'synthetic pointer events through GestureBinding into the real SketchCanvas; one move per frame',
     };
-    await _settle(500);
     try {
+      await _imageSuite();
       for (final (n, dense) in [(2000, false), (2000, true), (10000, false)]) {
         await _sceneSuite(n, dense);
       }
@@ -273,12 +297,58 @@ class _EditorBenchPageState extends State<EditorBenchPage> {
     c.setView(se.ViewTransform(scale: scale, ox: _size.width / 2 - b.centerX * scale, oy: _size.height / 2 - b.centerY * scale));
   }
 
+  final _images = <se.StoredAsset>[];
+
+  Future<Uint8List> _png(int w, int h, int seed) async {
+    final rng = math.Random(seed);
+    final rec = ui.PictureRecorder();
+    final cv = Canvas(rec);
+    cv.drawRect(Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()), Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(w.toDouble(), h.toDouble()), [Color(0xFF000000 | rng.nextInt(0xFFFFFF)), const Color(0xFFFFFFFF)]));
+    for (var i = 0; i < 40; i++) {
+      cv.drawCircle(Offset(rng.nextDouble() * w, rng.nextDouble() * h), 10 + rng.nextDouble() * 60, Paint()..color = Color(0x88000000 | rng.nextInt(0xFFFFFF)));
+    }
+    final img = await rec.endRecording().toImage(w, h);
+    final bd = await img.toByteData(format: ui.ImageByteFormat.png);
+    img.dispose();
+    return bd!.buffer.asUint8List();
+  }
+
+  /// Import (type check + SHA-256) and decode cost of inserting one image, measured in the real editor.
+  Future<void> _imageSuite() async {
+    for (var k = 0; k < 4; k++) {
+      _images.add(se.importImage(await _png(1024, 768, k)).asset!);
+    }
+    final big = await _png(3000, 2000, 99);
+    c.load(SketchEditorController.newDocument());
+    await _settle(300);
+    _reset();
+    final decodes0 = c.images.decodes;
+    final sw = Stopwatch()..start();
+    final id = c.insertImage(big);
+    final importMs = sw.elapsedMicroseconds / 1000;
+    var decodedMs = double.nan;
+    while (sw.elapsed < const Duration(seconds: 5)) {
+      await _frame();
+      if (c.images.decodes > decodes0) {
+        decodedMs = sw.elapsedMicroseconds / 1000;
+        break;
+      }
+    }
+    await _settle(300);
+    _results.add({..._stats('insert a 3000x2000 PNG (${(big.length / 1048576).toStringAsFixed(1)} MB)', 0, 1), 'inserted': id != null, 'importMs': _r(importMs, 1), 'msUntilDecoded': _r(decodedMs, 0), 'decodedImageMB': _r(c.images.bytes / 1048576, 1)});
+  }
+
   Future<void> _sceneSuite(int n, bool dense) async {
     final tag = 'n=$n${dense ? ' dense' : ''}';
     _log('scene $tag');
     final rss0 = ProcessInfo.currentRss;
-    final scene = editorScene(n, dense: dense);
-    c.load(SketchEditorController.newDocument().copyWith(scene: scene));
+    final scene = editorScene(n, dense: dense, images: [for (final a in _images) a.ref], frames: true);
+    var store = se.AssetStore.empty;
+    for (final a in _images) {
+      store = store.put(a);
+    }
+    c.load(SketchEditorController.newDocument().copyWith(scene: scene, assets: store));
+    await c.images.preload([for (final a in _images) a.ref.id]);
     c.tool = SketchTool.select;
     await _settle(300);
     c.fitToContent();
@@ -304,7 +374,7 @@ class _EditorBenchPageState extends State<EditorBenchPage> {
       c.select([id]);
       await _untilSharp(const Duration(seconds: 6));
       final centre = Offset(_size.width / 2, _size.height / 2);
-      final hit = se.SceneHitTester(c.scene).hitPoint(c.view.toDocument(centre.dx, centre.dy).$1, c.view.toDocument(centre.dx, centre.dy).$2, radius: 6);
+      var hit = se.SceneHitTester(c.scene).hitPoint(c.view.toDocument(centre.dx, centre.dy).$1, c.view.toDocument(centre.dx, centre.dy).$2, radius: 6);
       // Press on a point where the selected object itself is the topmost hit, so the selection is what moves.
       final on = _pointOn(id) ?? centre;
       _reset();
@@ -312,18 +382,24 @@ class _EditorBenchPageState extends State<EditorBenchPage> {
       final pressedSelf = se.SceneHitTester(c.scene).hitPoint(c.view.toDocument(on.dx, on.dy).$1, c.view.toDocument(on.dx, on.dy).$2, radius: 6) == id;
       c.undo();
       _results.add(_stats('drag mid-z selection $tag', r.frames, r.seconds, {'zIndex': z, 'zFraction': _r(z / n, 2), 'pressedOn': pressedSelf ? 'the selected object' : 'not found: no point where the selection is topmost', ..._firstCached}));
-      // Press on an element that is not selected and drag at once: it is selected at the press, before any capture.
+      // Press on an element that is not selected and drag at once: it is selected at the press, before any capture. If a
+      // frame title lies at the centre, press on the shape itself instead (frame drags are measured separately).
+      var pressAt = centre;
+      if (c.scene.element(hit ?? '') is se.FrameElement) {
+        pressAt = _pointOn(id) ?? centre;
+        hit = se.SceneHitTester(c.scene).hitPoint(c.view.toDocument(pressAt.dx, pressAt.dy).$1, c.view.toDocument(pressAt.dx, pressAt.dy).$2, radius: 6);
+      }
       c.clearSelection();
       await _untilSharp(const Duration(seconds: 6));
       _reset();
-      r = await _drag(const Duration(seconds: 2), (t) => centre + Offset(math.sin(t * 3) * 120, math.sin(t * 2) * 60));
+      r = await _drag(const Duration(seconds: 2), (t) => pressAt + Offset(math.sin(t * 3) * 120, math.sin(t * 2) * 60));
       _results.add(_stats('press-and-drag an unselected element $tag', r.frames, r.seconds, {'pressedOn': hit, ..._firstCached}));
       c.undo();
       // The same, with a 150 ms hold before moving (a deliberate press): the capture started at the press has time to land.
       c.clearSelection();
       await _untilSharp(const Duration(seconds: 6));
       _reset();
-      r = await _drag(const Duration(milliseconds: 2150), (t) => t < 0.15 ? centre : centre + Offset(math.sin((t - 0.15) * 3) * 120, math.sin((t - 0.15) * 2) * 60));
+      r = await _drag(const Duration(milliseconds: 2150), (t) => t < 0.15 ? pressAt : pressAt + Offset(math.sin((t - 0.15) * 3) * 120, math.sin((t - 0.15) * 2) * 60));
       _results.add(_stats('press, hold 150 ms, drag an unselected element $tag', r.frames, r.seconds, {'pressedOn': hit, ..._firstCached}));
       c.undo();
       c.select([id]);
@@ -341,6 +417,25 @@ class _EditorBenchPageState extends State<EditorBenchPage> {
       _reset();
       r = await _drag(const Duration(seconds: 2), (t) => Offset(cx, cy) + Offset.fromDirection(a0 + math.sin(t * 2) * 1.2, rr));
       _results.add(_stats('rotate handle mid-z $tag', r.frames, r.seconds, {'zIndex': z}));
+    }
+
+    // Drag a frame (by its title bar) with its ten members: the frame and the members move live, everything else is cached.
+    final frameIds = [for (final e in c.scene.elements.values) if (e is se.FrameElement) e.id];
+    if (frameIds.isNotEmpty) {
+      final fid = frameIds[frameIds.length ~/ 2];
+      _centreOn(fid);
+      c.select([fid]);
+      await _untilSharp(const Duration(seconds: 6));
+      final f = c.scene.element(fid)! as se.FrameElement;
+      final (tx, ty) = c.view.toScreen(f.frame.x + 30, f.frame.y - 10);
+      _reset();
+      r = await _drag(const Duration(seconds: 2), (t) => Offset(tx, ty) + Offset(math.sin(t * 3) * 120, math.sin(t * 2) * 60));
+      final moved = c.scene.element(fid)!.frame.x != f.frame.x;
+      final order = paintOrder(c.scene).map((p) => p.element.id).toList();
+      final zs = [for (final m in [fid, ...f.memberIds]) order.indexOf(m)];
+      _results.add(_stats('drag a frame with 10 members $tag', r.frames, r.seconds, {'members': f.memberIds.length, 'frameMoved': moved, 'zSpanOfFrameAndMembers': zs.reduce(math.max) - zs.reduce(math.min) + 1, 'maxLive': c.cache.maxLive, ..._firstCached}));
+      c.undo();
+      await _settle(300);
     }
 
     // 5. Typing into a mid-z sticky note: one preview per character (about 30 per second), one commit at the end.

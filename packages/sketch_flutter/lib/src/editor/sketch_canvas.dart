@@ -143,6 +143,7 @@ class _SketchCanvasState extends State<SketchCanvas> {
       LogicalKeyboardKey.keyH => SketchTool.pan,
       LogicalKeyboardKey.keyT => SketchTool.text,
       LogicalKeyboardKey.keyN => SketchTool.sticky,
+      LogicalKeyboardKey.keyF => SketchTool.frame,
       _ => null,
     };
     if (tool != null) {

@@ -159,11 +159,34 @@ List<Diagnostic> validateScene(Scene scene, {SceneLimits limits = const SceneLim
       case FrameElement():
         if (!(e.width > 0 && e.height > 0) || !fin(e.width) || !fin(e.height)) err(p, 'bad-size', 'size must be positive and finite');
         if (e.title.length > 1000) err('$p.title', 'too-long', 'title is too long');
+        // Membership problems are warnings, not errors: a document with a bad member list still opens, and the editor
+        // ignores the invalid entries (ADR-0014). Operations never create them.
+        final seen = <String>{};
+        for (final m in e.memberIds) {
+          if (!seen.add(m)) warn('$p.members', 'duplicate-member', '$m is listed twice');
+          final me = scene.elements[m];
+          if (me == null) {
+            warn('$p.members', 'dangling-member', 'member $m does not exist');
+          } else if (me is FrameElement) {
+            warn('$p.members', 'frame-member', 'frame $m cannot be a member of a frame');
+          } else if (!(scene.placementOf(m)?.isLayer ?? false)) {
+            warn('$p.members', 'nested-member', 'member $m is inside a group');
+          }
+        }
       case GroupElement():
         if (e.childIds.isEmpty) warn(p, 'empty-group', 'group has no children');
     }
   }
 
+  // An element listed by two frames.
+  final owner = <String, String>{};
+  for (final f in scene.elements.values.whereType<FrameElement>()) {
+    for (final m in f.memberIds) {
+      final o = owner[m];
+      if (o != null && o != f.id) warn('elements[${f.id}].members', 'member-of-two-frames', '$m is also a member of $o');
+      owner[m] ??= f.id;
+    }
+  }
   // Group cycles and depth.
   for (final e in scene.elements.values.whereType<GroupElement>()) {
     var depth = 0;

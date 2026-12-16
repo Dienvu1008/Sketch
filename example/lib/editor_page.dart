@@ -9,7 +9,7 @@ import 'package:sketch_flutter/sketch_flutter.dart';
 import 'document_store.dart';
 import 'probe.dart';
 
-const appVersion = '0.4.1+5 (S4-2b)';
+const appVersion = '0.5.0+6 (S4-3)';
 const gitCommit = String.fromEnvironment('GIT_COMMIT', defaultValue: 'not recorded');
 
 /// The freehand editor as a host application would embed it: document lifecycle, saving to SKCH files, unsaved-change
@@ -119,7 +119,20 @@ class _EditorPageState extends State<EditorPage> {
     try {
       final snap = c.snapshot();
       final sw = Stopwatch()..start();
-      final bytes = se.encodeDocumentBinary(snap);
+      final (bytes, report) = se.encodeDocumentBinaryWithReport(snap);
+      if (report.lossy) {
+        // ADR-0013: never overwrite silently when images cannot be shown. Nothing is removed or repaired either way.
+        if (!mounted) return false;
+        final go = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Some images cannot be shown'),
+            content: Text('${report.missing.length} missing and ${report.carriedDamaged.length} damaged image(s). They are saved as they are (references and damaged bytes are kept unchanged), so nothing is lost, but they will still show placeholders.'),
+            actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save anyway'))],
+          ),
+        );
+        if (go != true) return false;
+      }
       await store.save(file, bytes);
       c.markSaved(snap);
       setState(() => _file = file);
@@ -128,6 +141,48 @@ class _EditorPageState extends State<EditorPage> {
     } catch (e) {
       _say('Saving failed; the previous file is unchanged. $e', error: true);
       return false;
+    }
+  }
+
+  /// Insert an image from a file. No file-picker plugin is used: the dialog lists images in the app's import folder
+  /// (on Android, copy files there with adb or a file manager) and accepts a path typed on desktop.
+  Future<void> _insertImage() async {
+    final store = _store;
+    if (store == null) return _say('Storage is not available: ${_storeError ?? 'still opening'}', error: true);
+    final dir = store.imports;
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final files = (await dir.list().where((e) => e is File && RegExp(r'\.(png|jpe?g|webp|gif)$', caseSensitive: false).hasMatch(e.path)).cast<File>().toList())..sort((a, b) => a.path.compareTo(b.path));
+    if (!mounted) return;
+    final pathCtl = TextEditingController();
+    final chosen = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Insert image'),
+        content: SizedBox(
+          width: 420,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Images in ${dir.path}:', style: Theme.of(ctx).textTheme.bodySmall),
+            if (files.isEmpty) const Padding(padding: EdgeInsets.all(8), child: Text('(none)')),
+            for (final f in files) ListTile(dense: true, title: Text(f.uri.pathSegments.last), onTap: () => Navigator.pop(ctx, f.path)),
+            TextField(key: const ValueKey('image-path'), controller: pathCtl, decoration: const InputDecoration(labelText: 'Or a file path')),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, pathCtl.text.trim()), child: const Text('Insert')),
+        ],
+      ),
+    );
+    pathCtl.dispose();
+    if (chosen == null || chosen.isEmpty) return;
+    try {
+      final f = File(chosen);
+      final sw = Stopwatch()..start();
+      final bytes = await f.readAsBytes();
+      final id = c.insertImage(bytes, name: f.uri.pathSegments.last);
+      if (id != null) _say('Inserted ${f.uri.pathSegments.last} (${(bytes.length / 1024).toStringAsFixed(0)} KB, checked and hashed in ${sw.elapsedMilliseconds} ms)');
+    } catch (e) {
+      _say('Could not read the file: $e', error: true);
     }
   }
 
@@ -363,7 +418,7 @@ class _EditorPageState extends State<EditorPage> {
           onPointerMove: _probe.add,
           onPointerUp: _probe.add,
           onPointerCancel: _probe.add,
-          child: Column(children: [SketchToolbar(controller: c), Expanded(child: SketchCanvas(controller: c))]),
+          child: Column(children: [SketchToolbar(controller: c, onInsertImage: _insertImage), Expanded(child: SketchCanvas(controller: c))]),
         ),
       ),
     );

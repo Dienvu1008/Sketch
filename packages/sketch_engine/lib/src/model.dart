@@ -4,24 +4,34 @@ import 'geometry.dart';
 import 'brush.dart';
 import 'samples.dart';
 
-/// Reference to an external binary asset. The engine never holds image bytes; the host stores and resolves them.
+/// Reference to a binary asset (ADR-0013). An element carries only this. The bytes live in the document's asset store
+/// (embedded as SKCH asset blocks) or in a host store, never in the scene JSON.
 class AssetRef {
-  const AssetRef(this.id, this.mimeType, this.pixelWidth, this.pixelHeight, {this.sha256});
+  const AssetRef(this.id, this.mimeType, this.pixelWidth, this.pixelHeight, {this.sha256, this.byteLength = 0});
 
-  /// Opaque to the engine (a content hash, a database id, a file name...).
+  /// Stable identity. For imported images it is `sha256:<64 lowercase hex>` of the original bytes. Never a path.
   final String id;
   final String mimeType;
   final int pixelWidth, pixelHeight;
 
-  /// Optional lowercase hex digest the host can use to verify the asset.
+  /// Lowercase hex SHA-256 of the original bytes; for imported images equal to the hex in [id].
   final String? sha256;
+
+  /// Size of the original bytes; 0 when unknown (references written before S4-3).
+  final int byteLength;
 
   @override
   bool operator ==(Object other) =>
-      other is AssetRef && other.id == id && other.mimeType == mimeType && other.pixelWidth == pixelWidth && other.pixelHeight == pixelHeight && other.sha256 == sha256;
+      other is AssetRef &&
+      other.id == id &&
+      other.mimeType == mimeType &&
+      other.pixelWidth == pixelWidth &&
+      other.pixelHeight == pixelHeight &&
+      other.sha256 == sha256 &&
+      other.byteLength == byteLength;
 
   @override
-  int get hashCode => Object.hash(id, mimeType, pixelWidth, pixelHeight, sha256);
+  int get hashCode => Object.hash(id, mimeType, pixelWidth, pixelHeight, sha256, byteLength);
 }
 
 /// Opaque reference to something in the host application (a task, a document...). The host resolves and authorizes it.
@@ -500,10 +510,10 @@ class ImageElement extends Element {
   @override
   Rect? get localBounds => Rect(0, 0, width, height);
 
-  ImageElement copyWith({double? width, double? height, Rect? Function()? crop, double? opacity, Frame? frame, bool? locked, String? Function()? name, List<ResourceRef>? refs}) =>
+  ImageElement copyWith({String? id, AssetRef? asset, double? width, double? height, Rect? Function()? crop, double? opacity, Frame? frame, bool? locked, String? Function()? name, List<ResourceRef>? refs, Map<String, Object?>? extra}) =>
       ImageElement(
-        id: id,
-        asset: asset,
+        id: id ?? this.id,
+        asset: asset ?? this.asset,
         width: width ?? this.width,
         height: height ?? this.height,
         crop: crop == null ? this.crop : crop(),
@@ -512,7 +522,7 @@ class ImageElement extends Element {
         locked: locked ?? this.locked,
         name: name == null ? this.name : name(),
         refs: refs ?? this.refs,
-        extra: extra,
+        extra: extra ?? this.extra,
       );
 
   @override
@@ -525,7 +535,9 @@ class ImageElement extends Element {
   ImageElement withRefs(List<ResourceRef> r) => copyWith(refs: r);
 }
 
-/// A named region of the canvas. It does not own the elements drawn inside it.
+/// A named visual region of the canvas with explicit membership (ADR-0014). It is not a container: members stay in
+/// their layers, at their own z positions and coordinates; the frame only lists them. Moving a frame moves its
+/// members; resizing it changes only its own box; deleting it keeps them. Frames do not clip and do not nest.
 class FrameElement extends Element {
   const FrameElement({
     required super.id,
@@ -534,38 +546,57 @@ class FrameElement extends Element {
     required this.height,
     this.background,
     this.borderColor = 0xFF8A8A8A,
+    this.memberIds = const [],
     super.frame,
     super.locked,
     super.name,
     super.refs,
     super.extra,
   });
-
   final String title;
   final double width, height;
   final int? background;
   final int borderColor;
 
+  /// Top-level elements that belong to this frame. Changed only by explicit membership operations, never by geometry.
+  final List<String> memberIds;
+
+  /// Height of the title bar above the box, in document units (part of the bounds, hit area of the frame).
+  static const double titleHeight = 24;
+
   @override
   String get type => 'frame';
-
   @override
-  Rect? get localBounds => Rect(0, -24, width, height);
+  Rect? get localBounds => Rect(0, -titleHeight, width, height);
 
-  FrameElement copyWith({String? title, double? width, double? height, int? Function()? background, Frame? frame, bool? locked, String? Function()? name, List<ResourceRef>? refs}) => FrameElement(
-        id: id,
+  FrameElement copyWith({
+    String? id,
+    String? title,
+    double? width,
+    double? height,
+    int? Function()? background,
+    int? borderColor,
+    List<String>? memberIds,
+    Frame? frame,
+    bool? locked,
+    String? Function()? name,
+    List<ResourceRef>? refs,
+    Map<String, Object?>? extra,
+  }) =>
+      FrameElement(
+        id: id ?? this.id,
         title: title ?? this.title,
         width: width ?? this.width,
         height: height ?? this.height,
         background: background == null ? this.background : background(),
-        borderColor: borderColor,
+        borderColor: borderColor ?? this.borderColor,
+        memberIds: memberIds ?? this.memberIds,
         frame: frame ?? this.frame,
         locked: locked ?? this.locked,
         name: name == null ? this.name : name(),
         refs: refs ?? this.refs,
-        extra: extra,
+        extra: extra ?? this.extra,
       );
-
   @override
   FrameElement withFrame(Frame f) => copyWith(frame: f);
   @override
@@ -574,10 +605,7 @@ class FrameElement extends Element {
   FrameElement withName(String? n) => copyWith(name: () => n);
   @override
   FrameElement withRefs(List<ResourceRef> r) => copyWith(refs: r);
-}
-
-/// Logical grouping. Children live in the group's local frame, so moving the group moves them without touching them.
-class GroupElement extends Element {
+}class GroupElement extends Element {
   const GroupElement({required super.id, required this.childIds, super.frame, super.locked, super.name, super.refs, super.extra});
 
   final List<String> childIds;

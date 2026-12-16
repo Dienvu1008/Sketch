@@ -6,11 +6,15 @@ import 'editor_controller.dart';
 /// A compact tool bar: mode, tools, shapes, text and notes, brush type, color, width, opacity, undo, redo, object
 /// commands, fit, layers. It only calls the controller; hosts can replace it entirely.
 class SketchToolbar extends StatelessWidget {
-  const SketchToolbar({super.key, required this.controller, this.palette = defaultPalette, this.vertical = false});
+  const SketchToolbar({super.key, required this.controller, this.palette = defaultPalette, this.vertical = false, this.onInsertImage});
 
   final SketchEditorController controller;
   final List<int> palette;
   final bool vertical;
+
+  /// Shown as an Insert image button when set. Picking a file is platform work, so the host does it and then calls
+  /// [SketchEditorController.insertImage].
+  final VoidCallback? onInsertImage;
 
   static const defaultPalette = <int>[0xFF1B1B1B, 0xFF5F6368, 0xFFB3261E, 0xFFE8710A, 0xFFF9AB00, 0xFF188038, 0xFF1E5AA8, 0xFF8430CE];
 
@@ -64,6 +68,7 @@ class SketchToolbar extends StatelessWidget {
           tool(SketchTool.text, Icons.text_fields, 'Text', 'T'),
           tool(SketchTool.sticky, Icons.sticky_note_2_outlined, 'Sticky note', 'N'),
           tool(SketchTool.pan, Icons.pan_tool_outlined, 'Pan', 'H'),
+          tool(SketchTool.frame, Icons.crop_din, 'Frame', 'F'),
         ];
         final items = <Widget>[
           IconButton(
@@ -74,7 +79,26 @@ class SketchToolbar extends StatelessWidget {
           ),
           const _Gap(),
           // Whiteboard puts select, shapes, text and notes first; the data and tools are the same.
-          if (whiteboard) ...[tools[2], tools[3], tools[4], tools[5], tools[0], tools[1], tools[6]] else ...tools,
+          if (whiteboard) ...[tools[2], tools[3], tools[4], tools[5], tools[7], tools[0], tools[1], tools[6]] else ...tools,
+          if (onInsertImage != null) IconButton(key: const ValueKey('insert-image'), tooltip: 'Insert image', icon: const Icon(Icons.add_photo_alternate_outlined), onPressed: onInsertImage),
+          PopupMenuButton<String>(
+            key: const ValueKey('frame-menu'),
+            tooltip: 'Frames',
+            icon: const Icon(Icons.view_quilt_outlined),
+            onSelected: (v) => switch (v) {
+              'frame' => c.frameSelection(),
+              'add' => c.addSelectionToFrame(),
+              'remove' => c.removeSelectionFromFrame(),
+              'delete' => c.deleteFramesWithContents(),
+              _ => null,
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(key: const ValueKey('frame-selection'), value: 'frame', enabled: c.canFrameSelection, child: const Text('Frame selection')),
+              PopupMenuItem(key: const ValueKey('frame-add'), value: 'add', enabled: hasSel, child: const Text('Add to the selected frame')),
+              PopupMenuItem(key: const ValueKey('frame-remove'), value: 'remove', enabled: hasSel, child: const Text('Remove from frame')),
+              PopupMenuItem(key: const ValueKey('frame-delete-contents'), value: 'delete', enabled: hasSel, child: const Text('Delete frame with contents')),
+            ],
+          ),
           PopupMenuButton<ShapeFill>(
             key: const ValueKey('shape-fill'),
             tooltip: 'Shape fill: ${sh.fill.name}',

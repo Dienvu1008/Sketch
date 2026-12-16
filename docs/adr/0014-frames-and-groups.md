@@ -1,6 +1,6 @@
 # ADR-0014: Frames are regions with explicit membership; groups are containers
 
-- Status: **Approved by the owner (S4-2 review) with the semantics below; to be implemented in S4-3.** The owner replaced the proposed automatic membership on drop with explicit membership actions.
+- Status: **Approved by the owner (S4-2 review) and implemented in S4-3** (Windows evidence). Membership-validation severity and title-bar priority are S4-3 decisions, recorded at the end. The owner replaced the proposed automatic membership on drop with explicit membership actions.
 - Evidence: existing `GroupElement`, `FrameElement` and operations (S2); this ADR changes only the frame semantics
 
 ## The difference
@@ -45,3 +45,23 @@ A group owns z-order and coordinates. Making a frame a group would force members
 - Frames are visual regions distinct from groups: approved.
 - Membership by centre point on drop: **rejected**. Membership changes only through explicit actions.
 - No clipping and no nesting in the first version: approved.
+
+## S4-3 implementation (Windows evidence)
+
+Status after S4-3: **Implemented as approved.** The decisions made while implementing are listed here.
+
+- **Model:** `FrameElement.memberIds` (JSON `members`). The frame title bar (24 units) sits above the box and is part of the frame's bounds.
+- **Operations (`Frames`):** `create` (an empty frame at the back of a layer), `createFromSelection` (members, bounds grown by 24 units, at the back), `addMembers`, `removeMembers`, `deleteWithContents`, `duplicate` (the copy gets copies of the members and lists them), `withMembers`, `membersOutside` and `region`. Each is one batch, so one undo step. `Edits.remove` takes a deleted element out of any kept frame in the same batch; deleting a frame keeps its members.
+- **Moving:** the editor drags a selected frame together with its unlocked members. **Resizing** changes only the frame box. **Moving a member** alone keeps it a member, even outside the box.
+- **Frames do not rotate** (`Transforms.rotate` refuses them, and a selection containing a frame has no rotation handle).
+- **Selection:**
+  - The title bar and the border band hit the frame. The interior does not, so a tap inside reaches the content (or clears the selection).
+  - A frame title takes priority over content drawn on top of it. Frames sit at the back, and without this a covered title could not be picked up; the benchmark showed this.
+  - A selection box selects a frame only when it encloses the whole frame.
+- **Validation:** membership problems (dangling member, member listed twice or by two frames, frame as member, member inside a group) are **warnings, not errors**. A document with a bad member list still opens and nothing is dropped. Operations never create these states. This replaces "errors" in the original proposal, because an error would make the document impossible to open.
+- **Editor:**
+  - frame tool (`F`): drag to create an empty frame; nothing joins by lying inside;
+  - commands: frame selection, add the selection to the selected frame, remove from frame, delete with contents;
+  - duplicate keeps membership; Delete keeps the members.
+- **Not done:** editing frame titles in the editor (titles are set at creation: "Frame N"), exporting a frame region from the UI (`Frames.region` exists), and clipping and nesting (deferred by decision).
+- **Rendering cost:** dragging a frame keeps the cache only when the frame and its members span at most `maxLive` (400) positions in the z-order. A frame is at the back and its members can be anywhere above it, so in the benchmark (members are spatial neighbours with random z positions, span 1,809 and 9,208) the drag is drawn as vectors: p50 9.5 to 14 ms at 2,000 and 10,000 elements, 29 to 33 ms on the dense 2,000 scene (Windows). A capture is skipped when it could not serve the drag anyway.

@@ -1,10 +1,12 @@
 /// Pure Dart vector scene engine for sketching and whiteboards. No Flutter, storage or platform dependency.
 library;
 
+export 'src/assets.dart';
 export 'src/brush.dart';
 export 'src/codec_binary.dart';
 export 'src/codec_json.dart';
 export 'src/document.dart';
+export 'src/frames.dart';
 export 'src/geometry.dart';
 export 'src/hit.dart';
 export 'src/input.dart';

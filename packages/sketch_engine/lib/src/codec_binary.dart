@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'assets.dart';
 import 'codec_json.dart';
 import 'document.dart';
 import 'model.dart';
@@ -238,8 +239,15 @@ InkData decodeSampleBlock(Uint8List bytes, {int start = 0, int? end, String path
 // CRC-32 (content). Any block can be located from the table and validated on its own, without reading the others.
 // =================================================================================================================
 
-const int containerVersion = 1;
+/// Version 1: untyped sample blocks, whole-file CRC. Version 2 (S4-3, written only when asset blocks are present): typed
+/// blocks (samples or asset), and the trailing CRC covers header, structure and block table only, so a damaged asset
+/// block does not stop the document from opening (each block still has its own CRC). Readers read both.
+const int containerVersion = 2;
+const int _v1 = 1;
 final List<int> _magic = [0x53, 0x4B, 0x43, 0x48];
+
+/// Kinds of block in a version 2 container.
+const int blockKindSamples = 1, blockKindAsset = 2;
 
 final Uint32List _crcTable = () {
   final t = Uint32List(256);
@@ -271,23 +279,96 @@ class _BlobSink implements InkSink {
   }
 }
 
-/// A container taken apart: the structure and each sample block as separate byte strings. A host that stores blocks
-/// content-addressed can keep unchanged blocks and replace only what changed, then [assembleContainer].
+/// A container taken apart: the structure and each block as separate byte strings, with each block's kind. A host that
+/// stores blocks content-addressed can keep unchanged blocks and replace only what changed, then [assembleContainer].
 class ContainerParts {
-  ContainerParts(this.structure, this.blocks);
+  ContainerParts(this.structure, this.blocks, [List<int>? kinds]) : kinds = kinds ?? List.filled(blocks.length, blockKindSamples);
   final Uint8List structure;
   final List<Uint8List> blocks;
+  final List<int> kinds;
 }
 
-ContainerParts encodeDocumentParts(SketchDocument d) {
+/// What a save did with each asset (ADR-0013). A host must not overwrite a file silently when [lossy] is true.
+class AssetSaveReport {
+  AssetSaveReport({this.embedded = const [], this.carriedDamaged = const [], this.missing = const [], this.dropped = const [], this.external = const []});
+
+  /// Written as asset blocks with verified bytes.
+  final List<String> embedded;
+
+  /// Damaged bytes written back unchanged under their original id (nothing lost, nothing repaired).
+  final List<String> carriedDamaged;
+
+  /// Referenced, but no bytes exist: only the manifest entry is written, so the reference survives.
+  final List<String> missing;
+
+  /// Unreferenced and verified, so left out (an undo history of another session cannot need them).
+  final List<String> dropped;
+
+  /// Not embedded (`embedAssets: false`): the host store must hold the bytes.
+  final List<String> external;
+
+  /// True when the written document cannot show every image it refers to.
+  bool get lossy => missing.isNotEmpty || carriedDamaged.isNotEmpty;
+}
+
+/// The assets that a save keeps: everything referenced, plus anything unresolved even if unreferenced (never discard
+/// data that could not be checked). Verified, unreferenced assets are dropped.
+(AssetStore, List<String>) _assetsToKeep(SketchDocument d) {
+  final referenced = referencedAssetIds(d.scene).toSet();
+  final keep = <String, StoredAsset>{};
+  final dropped = <String>[];
+  for (final a in d.assets.all) {
+    if (referenced.contains(a.ref.id) || a.status != AssetStatus.ok) {
+      keep[a.ref.id] = a;
+    } else {
+      dropped.add(a.ref.id);
+    }
+  }
+  return (AssetStore(keep), dropped..sort());
+}
+
+ContainerParts encodeDocumentParts(SketchDocument d, {bool embedAssets = true}) => _encodeParts(d, embedAssets: embedAssets).$1;
+
+(ContainerParts, AssetSaveReport) _encodeParts(SketchDocument d, {required bool embedAssets}) {
   final sink = _BlobSink();
-  final structure = Uint8List.fromList(utf8.encode(jsonEncode(documentToJson(d, ink: sink))));
-  return ContainerParts(structure, sink.blobs);
+  final (kept, dropped) = _assetsToKeep(d);
+  final assetBlocks = <Uint8List>[];
+  final embedded = <String>[], damaged = <String>[], missing = <String>[], external = <String>[];
+  Map<String, Object?> storage(StoredAsset a) {
+    if (!embedAssets) {
+      external.add(a.ref.id);
+      return {'storage': 'external', if (a.hostKey != null) 'hostKey': a.hostKey};
+    }
+    final b = a.bytes;
+    if (b == null) {
+      missing.add(a.ref.id);
+      return {'storage': 'none', if (a.hostKey != null) 'hostKey': a.hostKey};
+    }
+    (a.status == AssetStatus.ok ? embedded : damaged).add(a.ref.id);
+    assetBlocks.add(b);
+    // Block indices are global: sample blocks come first (their count is known once the elements are written).
+    return {'storage': 'embedded', 'assetBlock': assetBlocks.length - 1};
+  }
+
+  final json = documentToJson(d.copyWith(assets: kept), ink: sink, assetStorage: storage);
+  // Rewrite asset block numbers into global block indices now that the sample blocks are known.
+  final assets = json['assets'];
+  if (assets is List<Object?>) {
+    for (final a in assets) {
+      if (a is Map<String, Object?> && a['assetBlock'] is int) a['block'] = sink.blobs.length + (a.remove('assetBlock')! as int);
+    }
+  }
+  final structure = Uint8List.fromList(utf8.encode(jsonEncode(json)));
+  final parts = ContainerParts(structure, [...sink.blobs, ...assetBlocks], [for (final _ in sink.blobs) blockKindSamples, for (final _ in assetBlocks) blockKindAsset]);
+  return (parts, AssetSaveReport(embedded: embedded, carriedDamaged: damaged, missing: missing, dropped: dropped, external: external));
 }
 
-/// Builds the container bytes. Deterministic: the same parts give the same bytes.
+/// Builds the container bytes. Deterministic: the same parts give the same bytes. Version 1 when every block holds
+/// samples (identical to files written before S4-3), version 2 when any block holds an asset.
 Uint8List assembleContainer(ContainerParts p) {
-  var total = 4 + 2 + 2 + 4 + p.structure.length + 4 + p.blocks.length * 8 + 4;
+  final typed = p.kinds.any((k) => k != blockKindSamples);
+  final entry = typed ? 12 : 8;
+  var total = 4 + 2 + 2 + 4 + p.structure.length + 4 + p.blocks.length * entry + 4;
   for (final b in p.blocks) {
     total += b.length;
   }
@@ -296,7 +377,7 @@ Uint8List assembleContainer(ContainerParts p) {
   var o = 0;
   out.setRange(0, 4, _magic);
   o = 4;
-  bd.setUint16(o, containerVersion, Endian.little);
+  bd.setUint16(o, typed ? containerVersion : _v1, Endian.little);
   bd.setUint16(o + 2, 0, Endian.little);
   o += 4;
   bd.setUint32(o, p.structure.length, Endian.little);
@@ -305,22 +386,35 @@ Uint8List assembleContainer(ContainerParts p) {
   o += p.structure.length;
   bd.setUint32(o, p.blocks.length, Endian.little);
   o += 4;
-  for (final b in p.blocks) {
+  for (var i = 0; i < p.blocks.length; i++) {
+    final b = p.blocks[i];
     bd.setUint32(o, b.length, Endian.little);
     bd.setUint32(o + 4, crc32(b), Endian.little);
-    o += 8;
+    if (typed) {
+      bd.setUint16(o + 8, p.kinds[i], Endian.little);
+      bd.setUint16(o + 10, 0, Endian.little);
+    }
+    o += entry;
   }
+  final metaEnd = o;
   for (final b in p.blocks) {
     out.setRange(o, o + b.length, b);
     o += b.length;
   }
-  bd.setUint32(o, crc32(out, 0, o), Endian.little);
+  bd.setUint32(o, crc32(out, 0, typed ? metaEnd : o), Endian.little);
   return out;
 }
 
-/// Encodes a document into the binary container. Deterministic: equal documents give equal bytes.
-Uint8List encodeDocumentBinary(SketchDocument d) => assembleContainer(encodeDocumentParts(d));
+/// Encodes a document into the binary container. Deterministic: equal documents give equal bytes. With [embedAssets]
+/// (the default, a standalone and portable file) image bytes are stored as asset blocks; without it only references
+/// are written and the host store must hold the bytes.
+Uint8List encodeDocumentBinary(SketchDocument d, {bool embedAssets = true}) => assembleContainer(encodeDocumentParts(d, embedAssets: embedAssets));
 
+/// As [encodeDocumentBinary], with what happened to each asset. Hosts check [AssetSaveReport.lossy] before overwriting.
+(Uint8List, AssetSaveReport) encodeDocumentBinaryWithReport(SketchDocument d, {bool embedAssets = true}) {
+  final (parts, report) = _encodeParts(d, embedAssets: embedAssets);
+  return (assembleContainer(parts), report);
+}
 class _BlobSource implements InkSource {
   _BlobSource(this.reader);
   final SketchBinaryReader reader;
@@ -345,8 +439,8 @@ class OpenTimings {
 
 /// Where a block sits in the container and what it must hash to.
 class BlockInfo {
-  const BlockInfo(this.offset, this.length, this.crc);
-  final int offset, length, crc;
+  const BlockInfo(this.offset, this.length, this.crc, [this.kind = blockKindSamples]);
+  final int offset, length, crc, kind;
 }
 
 /// Opens a binary container and reads it lazily: the structure is parsed once, each stroke's samples are decoded only
@@ -365,12 +459,15 @@ class SketchBinaryReader {
     final bd = ByteData.sublistView(bytes);
     final ver = bd.getUint16(4, Endian.little);
     if (ver > containerVersion) throw UnsupportedFormatVersion(ver, containerVersion);
+    final typed = ver >= 2;
+    final entry = typed ? 12 : 8;
     if (ver == 0) fail('bad-version', 'container version 0 does not exist');
     final flags = bd.getUint16(6, Endian.little);
     if (flags != 0) fail('unknown-flags', 'reserved container flags are set (0x${flags.toRadixString(16)})');
     final sw = Stopwatch()..start();
     var crcMicros = 0;
-    if (verifyChecksum) {
+    // Version 1: the whole file. Version 2: header, structure and block table (blocks have their own CRCs), checked below.
+    if (verifyChecksum && !typed) {
       final stored = bd.getUint32(bytes.length - 4, Endian.little);
       final actual = crc32(bytes, 0, bytes.length - 4);
       crcMicros = sw.elapsedMicroseconds;
@@ -397,20 +494,28 @@ class SketchBinaryReader {
       ..start();
     final count = bd.getUint32(o, Endian.little);
     o += 4;
-    if (o + count * 8 + 4 > bytes.length) fail('truncated', 'block table of $count entries runs past the end of the data');
-    final lengths = List<int>.filled(count, 0), crcs = List<int>.filled(count, 0);
+    if (o + count * entry + 4 > bytes.length) fail('truncated', 'block table of $count entries runs past the end of the data');
+    final lengths = List<int>.filled(count, 0), crcs = List<int>.filled(count, 0), kinds = List<int>.filled(count, blockKindSamples);
     var sum = 0;
     for (var i = 0; i < count; i++) {
-      lengths[i] = bd.getUint32(o + i * 8, Endian.little);
-      crcs[i] = bd.getUint32(o + i * 8 + 4, Endian.little);
+      lengths[i] = bd.getUint32(o + i * entry, Endian.little);
+      crcs[i] = bd.getUint32(o + i * entry + 4, Endian.little);
+      if (typed) kinds[i] = bd.getUint16(o + i * entry + 8, Endian.little);
       sum += lengths[i];
     }
-    o += count * 8;
+    o += count * entry;
+    if (verifyChecksum && typed) {
+      final s2 = Stopwatch()..start();
+      final stored = bd.getUint32(bytes.length - 4, Endian.little);
+      final actual = crc32(bytes, 0, o);
+      crcMicros = s2.elapsedMicroseconds;
+      if (stored != actual) fail('checksum', 'CRC-32 mismatch in the header, structure or block table: stored ${stored.toRadixString(16)}, computed ${actual.toRadixString(16)}; the data is damaged');
+    }
     if (o + sum + 4 != bytes.length) fail('length-mismatch', 'block lengths add up to $sum bytes but ${bytes.length - 4 - o} bytes of block data are present');
     final blocks = <BlockInfo>[];
     var at = o;
     for (var i = 0; i < count; i++) {
-      blocks.add(BlockInfo(at, lengths[i], crcs[i]));
+      blocks.add(BlockInfo(at, lengths[i], crcs[i], kinds[i]));
       at += lengths[i];
     }
     return SketchBinaryReader._(bytes, parsed, blocks, OpenTimings(crcMicros, structMicros, sw.elapsedMicroseconds), verifyBlocks);
@@ -436,7 +541,8 @@ class SketchBinaryReader {
   /// Everything split into parts, for hosts that store blocks separately.
   ContainerParts toParts() {
     final structureLength = ByteData.sublistView(_bytes).getUint32(8, Endian.little);
-    return ContainerParts(Uint8List.fromList(Uint8List.sublistView(_bytes, 12, 12 + structureLength)), [for (var i = 0; i < blobCount; i++) Uint8List.fromList(blockBytes(i))]);
+    return ContainerParts(Uint8List.fromList(Uint8List.sublistView(_bytes, 12, 12 + structureLength)), [for (var i = 0; i < blobCount; i++) Uint8List.fromList(blockBytes(i))],
+        [for (final b in _blocks) b.kind]);
   }
 
   /// Ink element ids in block order, from the structure alone (no samples decoded).
@@ -456,6 +562,7 @@ class SketchBinaryReader {
     final p = path ?? 'blob[$i]';
     if (i < 0 || i >= blobCount) throw SketchFormatException.single(p, 'bad-reference', 'blob index $i is outside 0..${blobCount - 1}');
     final b = _blocks[i];
+    if (b.kind != blockKindSamples) throw SketchFormatException.single(p, 'wrong-block-kind', 'block $i holds an asset, not samples');
     if (verifyBlocks) {
       final actual = crc32(_bytes, b.offset, b.offset + b.length);
       if (actual != b.crc) throw SketchFormatException.single(p, 'block-checksum', 'block $i CRC-32 mismatch: table says ${b.crc.toRadixString(16)}, data hashes to ${actual.toRadixString(16)}');
@@ -488,11 +595,24 @@ class SketchBinaryReader {
     if (b == null) throw SketchFormatException.single('elements[$elementId]', 'not-found', 'no stroke with id $elementId');
     return readBlob(b, path: 'elements[$elementId].ink');
   }
-  /// Decodes everything and validates the scene.
-  SketchDocument decodeDocument({Map<int, Migration> migrations = const {}, SceneLimits limits = const SceneLimits()}) =>
-      documentFromJson(structure, migrations: migrations, limits: limits, ink: _BlobSource(this));
+  /// The bytes of asset block [i], and why they cannot be trusted (null when the block checksum matches). Bytes of a
+  /// damaged block are still returned, so they can be kept and written back unchanged.
+  (Uint8List?, String?) readAssetBlock(int i) {
+    if (i < 0 || i >= blobCount) return (null, 'asset block $i does not exist');
+    final b = _blocks[i];
+    if (b.kind != blockKindAsset) return (null, 'block $i is not an asset block');
+    final bytes = Uint8List.fromList(blockBytes(i));
+    if (crc32(_bytes, b.offset, b.offset + b.length) != b.crc) return (bytes, 'asset block $i checksum mismatch (the stored bytes are damaged)');
+    return (bytes, null);
+  }
+
+  /// Decodes everything and validates the scene. Asset blocks are read and verified (their status is in
+  /// [SketchDocument.assets]); a damaged or missing asset never stops the document from opening. [assetSource]
+  /// resolves assets stored outside the file (host store).
+  SketchDocument decodeDocument({Map<int, Migration> migrations = const {}, SceneLimits limits = const SceneLimits(), AssetSource? assetSource}) =>
+      documentFromJson(structure, migrations: migrations, limits: limits, ink: _BlobSource(this), assetBlocks: readAssetBlock, assetSource: assetSource);
 }
 
-SketchDocument decodeDocumentBinary(Uint8List bytes, {bool verifyChecksum = true, Map<int, Migration> migrations = const {}}) =>
-    SketchBinaryReader.open(bytes, verifyChecksum: verifyChecksum).decodeDocument(migrations: migrations);
+SketchDocument decodeDocumentBinary(Uint8List bytes, {bool verifyChecksum = true, Map<int, Migration> migrations = const {}, AssetSource? assetSource}) =>
+    SketchBinaryReader.open(bytes, verifyChecksum: verifyChecksum).decodeDocument(migrations: migrations, assetSource: assetSource);
 

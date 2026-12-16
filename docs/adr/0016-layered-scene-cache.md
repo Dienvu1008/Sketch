@@ -83,3 +83,13 @@ Another cache layer is added only if that evidence shows a meaningful user-visib
 - The drag that follows draws the stable below and above bitmaps and the moved object as vectors in its own z position, so compositing order is unchanged.
 - Captures may now run during press, drag, resize and rotate gestures (they do not change the scene). They are one-shot while a gesture waits for its live range, because chunks would mean vector frames in between.
 - Measured with the same harness as S4-2 (`s4-2b-interaction-bench-windows-run*.json`): dragging an unselected element right after the press went from all-vector frames to cache frames. The cost is a few long frames at the press on 10,000 elements (the one-shot recording). See the S4-2b report.
+
+## S4-3 update: images and frames
+
+- Images are drawn from a decoded, size-bounded copy (`AssetImageCache`). When an image finishes decoding, the cache is invalidated and recaptured, because its bitmaps would still show the loading placeholder.
+- A live range that is larger than `maxLive` is no longer captured (it could not serve anyway). Frames whose members are spread through the z-order are dragged as vector frames. See ADR-0014.
+- **Note10+ evidence (S4-2b build, one run, `s4-2b-editor-bench-note10plus-run1.json`):**
+  - Cache-served drags, resizes and rotates ran at p50 12 to 24 ms.
+  - Deep zoom-out and return at 10,000 elements took **2.1 to 2.7 s** until sharp, with worst frames of 196 to 470 ms (Windows: 0.7 to 1.1 s).
+  - Opening a text field showed the soft keyboard, which resized the canvas; the cache was invalidated (cache 0 MB, p50 31 ms while typing at 10,000 elements).
+  - The overview bitmap is still not implemented, as decided. This device data is the stronger evidence the owner asked for, and is reported for the next decision.
