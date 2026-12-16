@@ -76,3 +76,10 @@ Deferred. The overview bitmap is not implemented until S4-2 has produced a new f
 - cache generation and invalidation counts.
 
 Another cache layer is added only if that evidence shows a meaningful user-visible benefit. The cache keeps its extension point: `canServe` already refuses a view it cannot serve, and a second bitmap would be consulted there.
+
+## S4-2b update: capture at the press
+
+- No new cache layer was added for press-and-drag. When the select tool presses an object, the editor starts a capture at once (a zero-delay timer), with that object as the live range, while the press is still below the drag threshold.
+- The drag that follows draws the stable below and above bitmaps and the moved object as vectors in its own z position, so compositing order is unchanged.
+- Captures may now run during press, drag, resize and rotate gestures (they do not change the scene). They are one-shot while a gesture waits for its live range, because chunks would mean vector frames in between.
+- Measured with the same harness as S4-2 (`s4-2b-interaction-bench-windows-run*.json`): dragging an unselected element right after the press went from all-vector frames to cache frames. The cost is a few long frames at the press on 10,000 elements (the one-shot recording). See the S4-2b report.

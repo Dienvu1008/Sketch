@@ -67,11 +67,15 @@ class PointerSample {
 enum ActionType { drawBegin, drawSample, drawEnd, drawCancel, pan, pinch, gestureEnd, contextMenu, ignore }
 
 class InputAction {
-  const InputAction(this.type, {this.id = 0, this.x = 0, this.y = 0, this.dx = 0, this.dy = 0, this.scale = 1, this.erase = false, this.reason = ''});
+  const InputAction(this.type, {this.id = 0, this.x = 0, this.y = 0, this.dx = 0, this.dy = 0, this.scale = 1, this.erase = false, this.interact = false, this.reason = ''});
   final ActionType type;
   final int id;
   final double x, y, dx, dy, scale;
   final bool erase;
+
+  /// On a drawBegin: this is a finger that may select, move and resize objects (see [ArbitrationConfig.touchInteracts]),
+  /// not a pointer that draws ink. Its samples and its end arrive as drawSample and drawEnd.
+  final bool interact;
   final String reason;
 
   @override
@@ -89,6 +93,7 @@ class ArbitrationConfig {
     this.touchDrawsWhenNoPen = false,
     this.unknownActsAsMouse = true,
     this.cancelTouchWhenPenArrives = true,
+    this.touchInteracts = false,
   });
 
   /// A named starting point that enables the time rule. The 400 ms value is an unvalidated guess; it exists so an
@@ -113,6 +118,31 @@ class ArbitrationConfig {
 
   /// Touch gestures already in progress are cancelled when a pen touches down.
   final bool cancelTouchWhenPenArrives;
+
+  /// A single finger starts an *interaction* gesture (drawBegin with interact: true) instead of a pan: the editor
+  /// decides from what is under the finger whether it selects, moves or resizes an object, or pans the empty canvas. A
+  /// second finger turns it into a pinch (the first gesture is cancelled). Fingers never draw ink in this mode. Off by
+  /// default; the editor turns it on in whiteboard mode (a mode policy, not a measurement).
+  final bool touchInteracts;
+
+  ArbitrationConfig copyWith({
+    bool? ignoreTouchWhilePenDown,
+    int? palmGraceMicros,
+    double? Function()? palmRadius,
+    bool? touchDrawsWhenNoPen,
+    bool? unknownActsAsMouse,
+    bool? cancelTouchWhenPenArrives,
+    bool? touchInteracts,
+  }) =>
+      ArbitrationConfig(
+        ignoreTouchWhilePenDown: ignoreTouchWhilePenDown ?? this.ignoreTouchWhilePenDown,
+        palmGraceMicros: palmGraceMicros ?? this.palmGraceMicros,
+        palmRadius: palmRadius == null ? this.palmRadius : palmRadius(),
+        touchDrawsWhenNoPen: touchDrawsWhenNoPen ?? this.touchDrawsWhenNoPen,
+        unknownActsAsMouse: unknownActsAsMouse ?? this.unknownActsAsMouse,
+        cancelTouchWhenPenArrives: cancelTouchWhenPenArrives ?? this.cancelTouchWhenPenArrives,
+        touchInteracts: touchInteracts ?? this.touchInteracts,
+      );
 }
 
 enum _Role { draw, pan, ignored }
@@ -127,6 +157,8 @@ class PointerArbiter {
   final Map<int, (double, double)> _touchPos = {};
   int? _drawId;
   int? _penId;
+  int? _interactId;
+  (double, double) _interactPos = (0, 0);
   bool penSeen = false;
   int _lastPenUp = -1 << 60;
   double? _lastDist;
@@ -156,7 +188,11 @@ class PointerArbiter {
           _touchPos.clear();
           _lastDist = null;
         }
-        if (_drawId != null) out.add(InputAction(ActionType.drawCancel, id: _drawId!, reason: 'pen replaces draw'));
+        if (_drawId != null) {
+          out.add(InputAction(ActionType.drawCancel, id: _drawId!, reason: 'pen replaces draw'));
+          _roles[_drawId!] = _Role.ignored;
+          if (_interactId == _drawId) _interactId = null;
+        }
         _penId = e.id;
         _drawId = e.id;
         _roles[e.id] = _Role.draw;
@@ -171,11 +207,28 @@ class PointerArbiter {
           _roles[e.id] = _Role.draw;
           return [InputAction(ActionType.drawBegin, id: e.id, x: e.x, y: e.y)];
         }
+        if (config.touchInteracts && _touchPos.isEmpty && _drawId == null) {
+          _drawId = e.id;
+          _interactId = e.id;
+          _interactPos = (e.x, e.y);
+          _roles[e.id] = _Role.draw;
+          return [InputAction(ActionType.drawBegin, id: e.id, x: e.x, y: e.y, interact: true)];
+        }
+        final out = <InputAction>[];
+        if (_interactId != null) {
+          // A second finger while the first interacts: both fingers become a pan and pinch, and the first gesture is cancelled.
+          final first = _interactId!;
+          out.add(InputAction(ActionType.drawCancel, id: first, reason: 'second finger'));
+          _touchPos[first] = _interactPos;
+          _roles[first] = _Role.pan;
+          _drawId = null;
+          _interactId = null;
+        }
         if (_touchPos.length >= 2) return _ignore(e, 'third finger');
         _touchPos[e.id] = (e.x, e.y);
         _roles[e.id] = _Role.pan;
         _lastDist = _touchPos.length == 2 ? _dist() : null;
-        return const [];
+        return out;
       case InputKind.mouse:
         if (e.buttons & 4 != 0) {
           _roles[e.id] = _Role.pan;
@@ -210,7 +263,10 @@ class PointerArbiter {
 
   List<InputAction> _move(PointerSample e) {
     final role = _roles[e.id];
-    if (role == _Role.draw && _drawId == e.id) return [InputAction(ActionType.drawSample, id: e.id, x: e.x, y: e.y)];
+    if (role == _Role.draw && _drawId == e.id) {
+      if (_interactId == e.id) _interactPos = (e.x, e.y);
+      return [InputAction(ActionType.drawSample, id: e.id, x: e.x, y: e.y)];
+    }
     if (role == _Role.pan && _touchPos.containsKey(e.id)) {
       final old = _touchPos[e.id]!;
       if (_touchPos.length == 1) {
@@ -238,7 +294,8 @@ class PointerArbiter {
         _penId = null;
         _lastPenUp = e.tMicros;
       }
-      _drawId = null;
+      if (_drawId == e.id) _drawId = null;
+      if (_interactId == e.id) _interactId = null;
       return [InputAction(cancelled ? ActionType.drawCancel : ActionType.drawEnd, id: e.id, x: e.x, y: e.y, reason: cancelled ? 'cancelled by system' : '')];
     }
     if (role == _Role.pan) {

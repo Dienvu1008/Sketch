@@ -101,7 +101,7 @@ class EditorNotice {
   final bool isError;
 }
 
-enum _Gesture { none, drawing, erasing, marquee, dragging, panning, creatingShape, creatingText, resizing, rotating }
+enum _Gesture { none, drawing, erasing, marquee, pressing, dragging, panning, creatingShape, creatingText, resizing, rotating }
 
 /// State and behavior of the editor, independent of any widget. A [SketchCanvas] shows it and feeds it pointer events;
 /// a host application owns persistence and passes documents in and out.
@@ -120,7 +120,7 @@ class SketchEditorController extends ChangeNotifier {
   })  : _arbitration = arbitration,
         _mode = mode,
         cache = LayeredSceneCache(proxyConfig) {
-    _arbiter = se.PointerArbiter(_arbitration);
+    _arbiter = se.PointerArbiter(effectiveArbitration);
     _tool = mode == EditorMode.sketch ? SketchTool.pen : SketchTool.select;
     load(document ?? newDocument());
   }
@@ -161,7 +161,7 @@ class SketchEditorController extends ChangeNotifier {
     _recorder = null;
     _preview = null;
     _clearEditing();
-    _arbiter = se.PointerArbiter(_arbitration);
+    _rebuildArbiter();
     cache.invalidate();
     paths = PathCache();
     _pendingFit = true;
@@ -198,7 +198,9 @@ class SketchEditorController extends ChangeNotifier {
   EditorMode get mode => _mode;
   set mode(EditorMode m) {
     if (m == _mode) return;
+    if (_gesture != _Gesture.none) cancelGesture();
     _mode = m;
+    _rebuildArbiter();
     tool = m == EditorMode.sketch ? SketchTool.pen : SketchTool.select;
   }
 
@@ -463,8 +465,18 @@ class SketchEditorController extends ChangeNotifier {
   set arbitration(se.ArbitrationConfig c) {
     cancelGesture();
     _arbitration = c;
-    _arbiter = se.PointerArbiter(c);
+    _rebuildArbiter();
     notifyListeners();
+  }
+
+  /// The configuration the arbiter really runs with: the host's, plus the mode policy. In whiteboard mode a single
+  /// finger interacts with objects (select, move, resize, pan the empty canvas) and never draws; in sketch mode it only
+  /// pans and zooms. The pen and the mouse are the same in both modes. All of it is provisional until tested on devices.
+  se.ArbitrationConfig get effectiveArbitration => _arbitration.copyWith(touchInteracts: _mode == EditorMode.whiteboard);
+
+  void _rebuildArbiter() {
+    final seen = _arbiter.penSeen;
+    _arbiter = se.PointerArbiter(effectiveArbitration)..penSeen = seen;
   }
 
   bool get penSeen => _arbiter.penSeen;
@@ -484,7 +496,27 @@ class SketchEditorController extends ChangeNotifier {
   HandleHit? _handle;
   SelectionFrame? _handleFrame;
   se.ShapeElement? _creating;
-  String? _pressHit;
+  // A press on the select tool that has not moved far enough to be a drag yet (see [_beginSelect]).
+  String? _pendingId; // the topmost eligible object under the press, if any
+  bool _pendingWasSelected = false;
+  (double, double)? _pressScreen; // screen position of the press, logical pixels
+  double _pressSlop = 4;
+  bool _tapClears = false; // a finger press on empty canvas that pans; a tap without movement clears the selection
+  Set<String> _marqueeBase = {};
+
+  /// Pointer movement, in logical screen pixels, before a press becomes a drag. PROVISIONAL: a policy choice, not
+  /// calibrated on any device; touch and stylus allow more jitter than a mouse.
+  static const double mouseDragSlop = 4, stylusDragSlop = 6, touchDragSlop = 10;
+
+  /// Distance, in logical screen pixels, within which an object counts as under the pointer. PROVISIONAL.
+  static const double mouseHitRadius = 6, stylusHitRadius = 8, touchHitRadius = 12;
+
+  static double dragSlopFor(se.InputKind k) => switch (k) { se.InputKind.touch => touchDragSlop, se.InputKind.stylus || se.InputKind.invertedStylus => stylusDragSlop, _ => mouseDragSlop };
+  static double hitRadiusFor(se.InputKind k) => switch (k) { se.InputKind.touch => touchHitRadius, se.InputKind.stylus || se.InputKind.invertedStylus => stylusHitRadius, _ => mouseHitRadius };
+
+  /// Additive selection (Shift, Ctrl or Command held, set by the canvas): a press adds the object to the selection, or
+  /// removes it again on a tap if it was already selected; a box adds to the selection. Never discards it.
+  bool additive = false;
 
   /// Document-space samples of the stroke being drawn (empty when none).
   List<se.StrokeSample> get liveSamples => _gesture == _Gesture.drawing ? (_recorder?.documentSamples ?? const []) : const [];
@@ -515,7 +547,7 @@ class SketchEditorController extends ChangeNotifier {
       lastInputDecision = a.toString();
       switch (a.type) {
         case se.ActionType.drawBegin:
-          _begin(s, a.erase);
+          _begin(s, a.erase, interact: a.interact);
         case se.ActionType.drawSample:
           _move(s);
         case se.ActionType.drawEnd:
@@ -560,11 +592,14 @@ class SketchEditorController extends ChangeNotifier {
   /// The view scale the current stroke started at (its width is fixed then).
   double get liveStrokeScale => _gesture == _Gesture.drawing ? _strokeScale : _view.scale;
 
-  void _begin(se.PointerSample s, bool invertedPen) {
+  /// The tool a finger uses in whiteboard mode: the creation tools and pan when chosen explicitly, otherwise select (a finger never inks or erases).
+  SketchTool get _fingerTool => switch (_tool) { SketchTool.shape || SketchTool.text || SketchTool.sticky || SketchTool.pan => _tool, _ => SketchTool.select };
+
+  void _begin(se.PointerSample s, bool invertedPen, {bool interact = false}) {
     final doc = _view.toDocument(s.x, s.y);
     _lastDoc = doc;
     _gestureStartDoc = doc;
-    final tool = invertedPen ? SketchTool.eraser : _tool;
+    final tool = invertedPen ? SketchTool.eraser : (interact ? _fingerTool : _tool);
     switch (tool) {
       case SketchTool.pen:
         final problem = _drawableLayerProblem();
@@ -602,62 +637,129 @@ class SketchEditorController extends ChangeNotifier {
         history.begin('Erase');
         _eraseAt(doc, doc);
       case SketchTool.select:
-        // Handles first (screen-space hit), then elements, then empty space (marquee).
-        final frame = selectionFrame;
-        final hit = frame?.hitHandle(_view, s.x, s.y, touch: s.kind == se.InputKind.touch || s.kind == se.InputKind.stylus, viewport: _viewport);
-        if (hit != null && frame != null) {
-          _handle = hit;
-          _handleFrame = frame;
-          _gesture = hit.isRotation ? _Gesture.rotating : _Gesture.resizing;
-          _preview = null;
-          _bumpScene(keepCache: true);
-          return;
-        }
-        final id = se.SceneHitTester(scene).hitPoint(doc.$1, doc.$2, radius: 6 / _view.scale);
-        if (id != null && _isDoubleTap(id, s)) {
-          // Double tap on a text box or sticky note: edit its text.
-          _gesture = _Gesture.none;
-          // The rest of this pointer still goes through the arbiter (it saw the down) and does nothing.
-          beginTextEdit(id);
-          return;
-        }
-        if (frame != null && frame.contains(doc.$1, doc.$2, tolerance: 4 / _view.scale) && (id == null || !_selection.contains(id))) {
-          // A press inside the selection's frame drags the selection, even where another element is on top (that one is
-          // selected instead if the pointer is released without moving).
-          _pressHit = id;
-          _dragIds = _editable.toSet();
-          _gesture = _dragIds.isEmpty ? _Gesture.none : _Gesture.dragging;
-          _dragDx = 0;
-          _dragDy = 0;
-          _bumpOverlay();
-          return;
-        }
-        _pressHit = null;
-        if (id != null) {
-          if (!_selection.contains(id)) {
-            _selection
-              ..clear()
-              ..add(id);
-            _selectionChanged();
-          }
-          _dragIds = _editable.toSet();
-          _gesture = _dragIds.isEmpty ? _Gesture.none : _Gesture.dragging;
-          _dragDx = 0;
-          _dragDy = 0;
-        } else {
-          _selection.clear();
-          _selectionChanged();
-          _gesture = _Gesture.marquee;
-          _marquee = se.Rect(doc.$1, doc.$2, doc.$1, doc.$2);
-        }
-        _bumpOverlay();
-        notifyListeners();
+        _beginSelect(s, doc, interact: interact);
       case SketchTool.pan:
         _gesture = _Gesture.panning;
         _panLast = (s.x, s.y);
     }
   }
 
+  /// Select tool, pointer down. Hit-test first:
+  ///
+  /// 1. A handle of the current selection: resize or rotate.
+  /// 2. The topmost eligible object under the pointer (z-order, visible and unlocked layers, rotation and zoom are
+  ///    handled by the hit tester): it becomes the *pending target*. Nothing is selected or moved yet. Past the movement
+  ///    threshold ([dragSlopFor]) the gesture becomes a drag of that object (or of the current selection, if the target
+  ///    was already part of it), in the same gesture. Released before that, it is a tap: the target is selected.
+  /// 3. Empty canvas inside the selection's bounds: dragging moves the selection; a tap clears it. The union box never
+  ///    takes a press away from an object that is actually under the pointer.
+  /// 4. Other empty canvas: a box selection (mouse, pen), or a pan for a finger in whiteboard mode (a tap clears).
+  ///
+  /// With [additive], the selection is never discarded: a press on an unselected object adds it, a tap on a selected
+  /// one removes it, a box adds to it.
+  void _beginSelect(se.PointerSample s, (double, double) doc, {required bool interact}) {
+    final kind = s.kind;
+    final frame = selectionFrame;
+    final hit = frame?.hitHandle(_view, s.x, s.y, touch: kind == se.InputKind.touch || kind == se.InputKind.stylus, viewport: _viewport);
+    if (hit != null && frame != null) {
+      _handle = hit;
+      _handleFrame = frame;
+      _gesture = hit.isRotation ? _Gesture.rotating : _Gesture.resizing;
+      _preview = null;
+      _scheduleCapture(now: true);
+      _bumpScene(keepCache: true);
+      return;
+    }
+    final id = se.SceneHitTester(scene).hitPoint(doc.$1, doc.$2, radius: hitRadiusFor(kind) / _view.scale);
+    if (id != null && _isDoubleTap(id, s)) {
+      // Double tap on a text box or sticky note: edit its text.
+      _gesture = _Gesture.none;
+      beginTextEdit(id);
+      return;
+    }
+    _pressScreen = (s.x, s.y);
+    _pressSlop = dragSlopFor(kind);
+    _pendingId = id;
+    _pendingWasSelected = id != null && _selection.contains(id);
+    _tapClears = false;
+    if (id != null) {
+      if (additive && !_pendingWasSelected) {
+        _selection.add(id);
+        _selectionChanged(urgent: true);
+      }
+      _gesture = _Gesture.pressing;
+    } else if (frame != null && frame.contains(doc.$1, doc.$2, tolerance: 4 / _view.scale)) {
+      _gesture = _Gesture.pressing;
+    } else if (interact) {
+      _gesture = _Gesture.panning;
+      _panLast = (s.x, s.y);
+      _tapClears = true;
+    } else {
+      _marqueeBase = additive ? Set.of(_selection) : {};
+      if (!additive && _selection.isNotEmpty) {
+        _selection.clear();
+        _selectionChanged();
+      }
+      _gesture = _Gesture.marquee;
+      _marquee = se.Rect(doc.$1, doc.$2, doc.$1, doc.$2);
+    }
+    // The cache must hold the object that is about to move in its live range before the first drag frame. Starting the
+    // capture now, while the press is still pending, uses the time the pointer needs to cross the threshold.
+    if (_gesture == _Gesture.pressing) _scheduleCapture(now: true);
+    _bumpOverlay();
+    notifyListeners();
+  }
+
+  /// The pending press crossed the movement threshold: it is a drag. An unselected target replaces the selection (an
+  /// additive press already added it), and the drag starts at once, measured from the press point so nothing jumps.
+  void _beginPressDrag((double, double) doc) {
+    final id = _pendingId;
+    if (id != null && !_selection.contains(id)) {
+      _selection
+        ..clear()
+        ..add(id);
+      _selectionChanged(urgent: true);
+    }
+    _clearPending();
+    _dragIds = _editable.toSet();
+    if (_dragIds.isEmpty) {
+      _gesture = _Gesture.none;
+      return;
+    }
+    _gesture = _Gesture.dragging;
+    final st = _gestureStartDoc!;
+    _dragDx = doc.$1 - st.$1;
+    _dragDy = doc.$2 - st.$2;
+    _scheduleCapture(now: true);
+    _bumpScene(keepCache: true);
+    _bumpOverlay();
+    notifyListeners();
+  }
+
+  /// A press on the select tool ended without becoming a drag.
+  void _finishPress() {
+    final id = _pendingId;
+    if (id != null) {
+      if (additive) {
+        if (_pendingWasSelected) _selection.remove(id);
+      } else if (!(_selection.length == 1 && _selection.contains(id))) {
+        _selection
+          ..clear()
+          ..add(id);
+      }
+    } else if (!additive && _selection.isNotEmpty) {
+      _selection.clear();
+    }
+    _clearPending();
+    _selectionChanged();
+    notifyListeners();
+  }
+
+  void _clearPending() {
+    _pendingId = null;
+    _pendingWasSelected = false;
+    _pressScreen = null;
+  }
   se.ShapeElement _shapeAt((double, double) cur) {
     final st = _gestureStartDoc!;
     return se.shapeFromDrag(
@@ -692,6 +794,10 @@ class SketchEditorController extends ChangeNotifier {
         final st = _gestureStartDoc!;
         _marquee = se.Rect(math.min(st.$1, doc.$1), math.min(st.$2, doc.$2), math.max(st.$1, doc.$1), math.max(st.$2, doc.$2));
         _bumpOverlay();
+      case _Gesture.pressing:
+        final p = _pressScreen!;
+        final dx = s.x - p.$1, dy = s.y - p.$2;
+        if (dx * dx + dy * dy >= _pressSlop * _pressSlop) _beginPressDrag(doc);
       case _Gesture.dragging:
         final st = _gestureStartDoc!;
         _dragDx = doc.$1 - st.$1;
@@ -702,6 +808,8 @@ class SketchEditorController extends ChangeNotifier {
       case _Gesture.rotating:
         _updateTransformPreview(doc);
       case _Gesture.panning:
+        final press = _pressScreen;
+        if (_tapClears && press != null && (s.x - press.$1) * (s.x - press.$1) + (s.y - press.$2) * (s.y - press.$2) >= _pressSlop * _pressSlop) _tapClears = false;
         final last = _panLast;
         if (last != null) {
           _view = _view.panned(s.x - last.$1, s.y - last.$2);
@@ -790,11 +898,15 @@ class SketchEditorController extends ChangeNotifier {
         if (m != null) {
           _selection
             ..clear()
+            ..addAll(_marqueeBase)
             ..addAll(se.SceneHitTester(scene).idsInRect(m));
           _selectionChanged();
         }
         _bumpOverlay();
         notifyListeners();
+      case _Gesture.pressing:
+        _gesture = _Gesture.none;
+        _finishPress();
       case _Gesture.dragging:
         _gesture = _Gesture.none;
         final ids = _dragIds.toList();
@@ -805,12 +917,9 @@ class SketchEditorController extends ChangeNotifier {
         _dragDy = 0;
         if (moved && ids.isNotEmpty) {
           _apply(se.Edits.translate(scene, ids, dx, dy));
-        } else if (_pressHit != null && !_selection.contains(_pressHit)) {
-          select([_pressHit!]);
         } else {
           _bumpScene();
         }
-        _pressHit = null;
         _bumpOverlay();
       case _Gesture.resizing:
       case _Gesture.rotating:
@@ -829,6 +938,14 @@ class SketchEditorController extends ChangeNotifier {
       case _Gesture.panning:
         _gesture = _Gesture.none;
         _panLast = null;
+        final tap = _tapClears;
+        _tapClears = false;
+        _clearPending();
+        if (tap && _selection.isNotEmpty) {
+          _selection.clear();
+          _selectionChanged();
+          notifyListeners();
+        }
         _bumpView(idle: true);
       case _Gesture.none:
         break;
@@ -861,6 +978,8 @@ class SketchEditorController extends ChangeNotifier {
     _dragIds = {};
     _dragDx = 0;
     _dragDy = 0;
+    _tapClears = false;
+    _clearPending();
     _gesture = _Gesture.none;
     _bumpScene();
     _bumpLive();
@@ -1214,19 +1333,24 @@ class SketchEditorController extends ChangeNotifier {
   bool get _bigEnough => committedScene.elements.length >= cache.config.minElements;
 
   /// Paint-order indices of the current selection (top-level), used to keep it inside the cache's live range.
+  /// Paint indices the cache must keep live. While a press is pending, they are those of the drag that may follow: the
+  /// pressed object alone when it would replace the selection, otherwise the selection (with the object, if it was added).
   List<int> _selectionIndices() {
-    if (_selection.isEmpty) return const [];
+    final pending = _gesture == _Gesture.pressing ? _pendingId : null;
+    final replaces = pending != null && !_pendingWasSelected && !additive;
+    final ids = replaces ? {pending} : {..._selection, if (pending != null) pending};
+    if (ids.isEmpty) return const [];
     final order = paintOrder(scene);
     return [
       for (var i = 0; i < order.length; i++)
-        if (_selection.contains(order[i].element.id)) i
+        if (ids.contains(order[i].element.id)) i
     ];
   }
 
   /// The live range the cache should be captured with: the selection span, or the end of the active layer.
   (int, int) _desiredSplit() {
     final idx = _selectionIndices();
-    if (idx.isNotEmpty && _tool == SketchTool.select) return (idx.reduce(math.min), idx.reduce(math.max) + 1);
+    if (idx.isNotEmpty) return (idx.reduce(math.min), idx.reduce(math.max) + 1);
     var n = 0;
     for (final l in scene.layers) {
       n += l.elementIds.length;
@@ -1263,9 +1387,9 @@ class SketchEditorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _selectionChanged() {
+  void _selectionChanged({bool urgent = false}) {
     _bumpOverlay();
-    _scheduleCapture();
+    _scheduleCapture(now: urgent);
   }
 
   void _bumpScene({bool keepCache = false}) {
@@ -1293,17 +1417,31 @@ class SketchEditorController extends ChangeNotifier {
   /// Captures the cache 250 ms after the view, scene or selection stop changing, only for scenes large enough. A capture
   /// is chunked while the current bitmap can still serve the view (frames stay cheap), and one-shot when it cannot
   /// (otherwise every frame between chunks would be a full vector frame; ADR-0016).
-  void _scheduleCapture() {
+  ///
+  /// With [now], the capture starts at the next event-loop turn instead: used when a press on an object may become a
+  /// drag, so its bitmap is ready as early as possible.
+  void _scheduleCapture({bool now = false}) {
     _captureTimer?.cancel();
     if (!useProxy || !_bigEnough || _viewport.isEmpty) return;
-    _captureTimer = Timer(const Duration(milliseconds: 250), () {
-      if (_gesture != _Gesture.none) {
+    _captureTimer = Timer(now ? Duration.zero : const Duration(milliseconds: 250), () {
+      if (!_captureAllowed) {
         _scheduleCapture();
         return;
       }
       _captureIfNeeded();
     });
   }
+
+  /// A capture may run during gestures that do not change the scene (a press, a drag, a resize, a rotate): their object
+  /// has to be in the live range for those frames to come from the cache. It waits during drawing, erasing, creating
+  /// and view gestures, whose scene or view is about to change.
+  bool get _captureAllowed => switch (_gesture) {
+        _Gesture.none || _Gesture.pressing || _Gesture.dragging || _Gesture.resizing || _Gesture.rotating => true,
+        _ => false,
+      };
+
+  /// True while a gesture that needs its selection in the live range is running.
+  bool get _urgentCapture => _gesture == _Gesture.pressing || _gesture == _Gesture.dragging || _gesture == _Gesture.resizing || _gesture == _Gesture.rotating;
 
   /// Runs the pending capture at once (cancelling the timer). For tests, which must run it outside fake time.
   @visibleForTesting
@@ -1332,7 +1470,9 @@ class SketchEditorController extends ChangeNotifier {
     _captureAgain = false;
     final (lo, hi) = _desiredSplit();
     if (cacheUpToDate) return;
-    final servingNow = cache.canServe(scene, _view, _viewport, _pixelRatio);
+    // Chunked while the current bitmap can serve the view and nothing is waiting for the new live range; one-shot otherwise
+    // (a drag in progress would draw every chunk interval as vectors; ADR-0016).
+    final servingNow = !_urgentCapture && cache.canServe(scene, _view, _viewport, _pixelRatio);
     _capturing = true;
     try {
       await cache.capture(

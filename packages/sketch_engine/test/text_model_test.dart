@@ -108,7 +108,7 @@ void main() {
     });
 
     test('duplicate copies every text field under a new id', () {
-      final (op, ids) = Transforms.duplicate(scene(), ['t1', 's1'], () => 'n${DateTime.now().microsecondsSinceEpoch}');
+      final (op, ids) = Transforms.duplicate(scene(), ['t1', 's1'], (() { var n = 0; return () => 'n${n++}'; })());
       final s2 = op.apply(scene()).scene;
       final t = s2.element(ids[0])! as TextElement;
       expect(t.id, isNot('t1'));

@@ -40,3 +40,24 @@ From `docs/sketch/device-checklist.md`: record per kind the distinct raw pressur
 ## S3 update (status unchanged: Proposed)
 
 The editor uses this pipeline unchanged: the adapter, then the arbiter, then the recorder. Defaults are still the conservative ones (no grace period, no contact-radius rule). The example app exposes the provisional rules only under "Provisional settings", and its diagnostics export records which settings were active. No device data has arrived, so nothing here is validated.
+
+## S4-2b update: mode-aware finger policy and hit-test-first selection (owner decision; still Proposed)
+
+Stylus first, with one explicit rule per mode and no general input-mode framework:
+
+| | Sketch mode | Whiteboard mode |
+|---|---|---|
+| S Pen | draws with the pen tool; selects, moves and resizes with the select tool | same |
+| Finger, one | pans | interacts: on an object it selects, moves, or resizes by a handle; on empty canvas it pans, and a tap there clears the selection. With the shape, text or sticky tool it creates that object. It never inks or erases, whatever tool is chosen |
+| Fingers, two | pinch and pan | pinch and pan; a second finger cancels the first finger's gesture without changing anything |
+| Mouse | as before | as before |
+
+- **Mechanism:** one arbiter flag, `ArbitrationConfig.touchInteracts`. The editor sets it from the mode (`SketchEditorController.effectiveArbitration`). With the flag, the first finger starts a `drawBegin` with `interact: true`, and the editor maps it to the select tool unless a creation tool is chosen. The flag changes nothing for pens, mice or palm rules. A pen arriving still cancels finger gestures.
+- **Text fields:** while a field is open, presses inside the edited element go to the field (cursor placement and selection with a finger or the pen), and the keyboard and IME are not involved in arbitration. A press elsewhere ends the edit and is swallowed.
+- **Hit-test-first selection (select tool, every pointer kind):**
+  - Pointer down hit-tests first: handles, then the topmost eligible object (visible, unlocked, z-order, rotation, zoom).
+  - An object under the pointer becomes a *pending* target. A tap selects it. Movement past the threshold drags it at once: the selection if it was selected, otherwise the object, which replaces the selection.
+  - Empty canvas inside the selection bounds drags the selection; the union box never takes a press away from an object.
+  - With Shift, Ctrl or Command (additive), a press adds to the selection, a tap on a selected object removes it, and a box adds.
+- **Thresholds (provisional, logical pixels):** drag threshold mouse 4, stylus 6, touch 10; hit radius mouse 6, stylus 8, touch 12. These are policy choices to be replaced by values from Note10+ data.
+- **Not validated:** finger interaction on the Note10+, the Samsung Keyboard and Vietnamese IME inside the field, S Pen cursor placement. Tests are synthetic Windows widget tests (`touch_interact_test.dart`, `editor_interaction_test.dart`).

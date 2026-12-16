@@ -137,8 +137,15 @@ class _EditorBenchPageState extends State<EditorBenchPage> {
     _down(id, path(0), kind);
     final sw = Stopwatch()..start();
     var f = 0;
+    _firstCachedMs = null;
+    _firstCachedFrame = null;
+    final served0 = c.proxyFrames;
     while (sw.elapsed < d) {
       await _frame();
+      if (_firstCachedMs == null && c.proxyFrames > served0) {
+        _firstCachedMs = sw.elapsedMicroseconds / 1000;
+        _firstCachedFrame = f;
+      }
       _move(id, path(sw.elapsedMicroseconds / 1e6), kind);
       f++;
     }
@@ -159,6 +166,11 @@ class _EditorBenchPageState extends State<EditorBenchPage> {
   }
 
   int _captures0 = 0;
+  double? _firstCachedMs;
+  int? _firstCachedFrame;
+
+  /// Of the last [_drag]: milliseconds and frames from the press until the first frame drawn from the cache.
+  Map<String, Object?> get _firstCached => {'msUntilFirstCachedFrame': _firstCachedMs == null ? null : _r(_firstCachedMs!, 0), 'framesBeforeFirstCachedFrame': _firstCachedFrame};
   void _reset() {
     _timings.clear();
     c.resetRenderStats();
@@ -240,6 +252,22 @@ class _EditorBenchPageState extends State<EditorBenchPage> {
     return null;
   }
 
+  /// A screen point where [id] is the topmost hit, scanning its bounds, or null.
+  Offset? _pointOn(String id) {
+    final b = c.scene.documentBounds(id)!;
+    final hit = se.SceneHitTester(c.scene);
+    for (var gy = 1; gy < 24; gy++) {
+      for (var gx = 1; gx < 24; gx++) {
+        final x = b.left + b.width * gx / 24, y = b.top + b.height * gy / 24;
+        if (hit.hitPoint(x, y, radius: 6 / c.view.scale) == id) {
+          final (sx, sy) = c.view.toScreen(x, y);
+          return Offset(sx, sy);
+        }
+      }
+    }
+    return null;
+  }
+
   void _centreOn(String id, {double scale = 1}) {
     final b = c.scene.documentBounds(id)!;
     c.setView(se.ViewTransform(scale: scale, ox: _size.width / 2 - b.centerX * scale, oy: _size.height / 2 - b.centerY * scale));
@@ -277,16 +305,26 @@ class _EditorBenchPageState extends State<EditorBenchPage> {
       await _untilSharp(const Duration(seconds: 6));
       final centre = Offset(_size.width / 2, _size.height / 2);
       final hit = se.SceneHitTester(c.scene).hitPoint(c.view.toDocument(centre.dx, centre.dy).$1, c.view.toDocument(centre.dx, centre.dy).$2, radius: 6);
+      // Press on a point where the selected object itself is the topmost hit, so the selection is what moves.
+      final on = _pointOn(id) ?? centre;
       _reset();
-      r = await _drag(const Duration(seconds: 2), (t) => centre + Offset(math.sin(t * 3) * 120, math.sin(t * 2) * 60));
-      _results.add(_stats('drag mid-z selection $tag', r.frames, r.seconds, {'zIndex': z, 'zFraction': _r(z / n, 2), 'pressedOn': hit == id ? 'the selection' : 'inside the selection frame, on another element ($hit)'}));
+      r = await _drag(const Duration(seconds: 2), (t) => on + Offset(math.sin(t * 3) * 120, math.sin(t * 2) * 60));
+      final pressedSelf = se.SceneHitTester(c.scene).hitPoint(c.view.toDocument(on.dx, on.dy).$1, c.view.toDocument(on.dx, on.dy).$2, radius: 6) == id;
+      c.undo();
+      _results.add(_stats('drag mid-z selection $tag', r.frames, r.seconds, {'zIndex': z, 'zFraction': _r(z / n, 2), 'pressedOn': pressedSelf ? 'the selected object' : 'not found: no point where the selection is topmost', ..._firstCached}));
       // Press on an element that is not selected and drag at once: it is selected at the press, before any capture.
       c.clearSelection();
       await _untilSharp(const Duration(seconds: 6));
       _reset();
       r = await _drag(const Duration(seconds: 2), (t) => centre + Offset(math.sin(t * 3) * 120, math.sin(t * 2) * 60));
-      _results.add(_stats('press-and-drag an unselected element $tag', r.frames, r.seconds, {'pressedOn': hit}));
+      _results.add(_stats('press-and-drag an unselected element $tag', r.frames, r.seconds, {'pressedOn': hit, ..._firstCached}));
       c.undo();
+      // The same, with a 150 ms hold before moving (a deliberate press): the capture started at the press has time to land.
+      c.clearSelection();
+      await _untilSharp(const Duration(seconds: 6));
+      _reset();
+      r = await _drag(const Duration(milliseconds: 2150), (t) => t < 0.15 ? centre : centre + Offset(math.sin((t - 0.15) * 3) * 120, math.sin((t - 0.15) * 2) * 60));
+      _results.add(_stats('press, hold 150 ms, drag an unselected element $tag', r.frames, r.seconds, {'pressedOn': hit, ..._firstCached}));
       c.undo();
       c.select([id]);
       await _untilSharp(const Duration(seconds: 6));

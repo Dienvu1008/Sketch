@@ -9,7 +9,7 @@ import 'package:sketch_flutter/sketch_flutter.dart';
 import 'document_store.dart';
 import 'probe.dart';
 
-const appVersion = '0.4.0+4 (S4-2)';
+const appVersion = '0.4.1+5 (S4-2b)';
 const gitCommit = String.fromEnvironment('GIT_COMMIT', defaultValue: 'not recorded');
 
 /// The freehand editor as a host application would embed it: document lifecycle, saving to SKCH files, unsaved-change
@@ -216,7 +216,7 @@ class _EditorPageState extends State<EditorPage> {
         'cancelTouchWhenPenArrives': c.arbitration.cancelTouchWhenPenArrives,
         'palmGraceMicros': c.arbitration.palmGraceMicros,
         'palmRadius': c.arbitration.palmRadius,
-        'touchDrawsWhenNoPen': c.arbitration.touchDrawsWhenNoPen,
+        'touchDrawsWhenNoPen': c.arbitration.touchDrawsWhenNoPen, 'touchInteracts (mode policy)': c.effectiveArbitration.touchInteracts,
         'note': 'provisional, not calibrated',
       },
       'brush': {'type': c.brush.type.name, 'width': c.brush.width, 'smoothing': c.brush.smoothing.name, 'pressureGamma': c.brush.pressureGamma},

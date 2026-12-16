@@ -37,6 +37,7 @@ class _SketchCanvasState extends State<SketchCanvas> {
     if (e is PointerDownEvent && !_focus.hasFocus) _focus.requestFocus();
     // Read Shift with every event, so pressing or releasing it during a drag takes effect on the next move.
     c.constrain = HardwareKeyboard.instance.isShiftPressed;
+    c.additive = _additiveKeys;
     c.handlePointer(toPointerSample(e));
   }
 
@@ -64,6 +65,12 @@ class _SketchCanvasState extends State<SketchCanvas> {
     if (e.scale != 1) c.zoomAt(e.localPosition.dx, e.localPosition.dy, 1 + (e.scale - 1) * 0.1);
   }
 
+  /// Shift, Ctrl or Command: add to the selection instead of replacing it.
+  bool get _additiveKeys {
+    final k = HardwareKeyboard.instance;
+    return k.isShiftPressed || k.isControlPressed || k.isMetaPressed;
+  }
+
   void _toggleBold() {
     final st = c.selectedTextStyle;
     if (st == null) return;
@@ -73,6 +80,7 @@ class _SketchCanvasState extends State<SketchCanvas> {
   KeyEventResult _key(FocusNode node, KeyEvent e) {
     final k = HardwareKeyboard.instance;
     c.constrain = k.isShiftPressed;
+    c.additive = _additiveKeys;
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     final mod = k.isControlPressed || k.isMetaPressed;
     final key = e.logicalKey;

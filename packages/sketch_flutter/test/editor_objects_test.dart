@@ -163,23 +163,6 @@ void main() {
     });
   });
 
-  testWidgets('a press inside the selection frame drags the selection even over another element; a tap there selects that element', (t) async {
-    await pumpEditor(t);
-    loadShapes([rect('big', 0, 0, w: 300, h: 200, fill: 0xFFFFE08A), rect('top', 100, 50, w: 60, h: 40, fill: 0xFF8AB4F8)]);
-    c.setView(const se.ViewTransform(ox: 50, oy: 50));
-    c.tool = SketchTool.select;
-    c.select(['big']);
-    // (130, 70) is on 'top', which is above 'big' and inside big's frame.
-    drag(t, 1, line(const Offset(180, 120), const Offset(220, 150)));
-    await t.pump();
-    expect(c.selection, {'big'});
-    expect((shape('big').frame.x, shape('big').frame.y), (40, 30));
-    expect(shape('top').frame.x, 100, reason: 'only the selection moved');
-    drag(t, 2, [const Offset(180, 120)]);
-    await t.pump();
-    expect(c.selection, {'top'}, reason: 'a tap without movement selects what is under the pointer');
-  });
-
   group('handles', () {
     for (final (scale, x0, y0) in [(0.5, 0.0, 0.0), (1.0, 0.0, 0.0), (4.0, 0.0, 0.0), (1.0, 1e6, -1e6), (4.0, 1e6, 1e6)]) {
       testWidgets('resize by corner and edge handles at zoom $scale, origin ($x0, $y0)', (t) async {
