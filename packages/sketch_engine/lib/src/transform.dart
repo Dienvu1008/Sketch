@@ -167,6 +167,41 @@ class Transforms {
     return ReplaceElement(next, opLabel: 'Resize');
   }
 
+  /// True for a straight line or arrow shape with exactly two points: the elements that get endpoint handles.
+  static bool hasEndpoints(Element? e) => e is ShapeElement && (e.kind == ShapeKind.line || e.kind == ShapeKind.arrow) && e.points.length == 4;
+
+  /// Document positions of the start and end of a line or arrow ([hasEndpoints]).
+  static ((double, double), (double, double)) endpoints(Scene s, String id) {
+    final e = s.elements[id];
+    if (!hasEndpoints(e)) throw OperationRejected('$id is not a straight line or arrow');
+    final p = (e! as ShapeElement).points;
+    final m = s.documentAffine(id);
+    return (m.apply(p[0], p[1]), m.apply(p[2], p[3]));
+  }
+
+  /// Moves one endpoint ([index] 0 = start, 1 = end) of a line or arrow to document point ([x], [y]); the other endpoint
+  /// stays exactly where it is. The frame keeps its rotation and is placed at the start point, so the stored form stays
+  /// `points = [0, 0, dx, dy]` with the frame at the start. Rejected when the two endpoints would coincide.
+  static Operation moveEndpoint(Scene s, String id, int index, double x, double y) {
+    _checkUnlocked(s, [id]);
+    if (index != 0 && index != 1) throw ArgumentError.value(index, 'index');
+    final e = s.elements[id];
+    if (!hasEndpoints(e) || e is! ShapeElement) throw OperationRejected('$id is not a straight line or arrow');
+    if (!x.isFinite || !y.isFinite) throw OperationRejected('the endpoint is not finite');
+    final (a, b) = endpoints(s, id);
+    final start = index == 0 ? (x, y) : a;
+    final end = index == 1 ? (x, y) : b;
+    final parent = s.placementOf(id)!;
+    final toParent = parent.isLayer ? Affine.identity : s.documentAffine(parent.containerId).invert();
+    if (toParent == null) throw OperationRejected('the parent transform is singular');
+    final (sx, sy) = toParent.apply(start.$1, start.$2);
+    final (ex, ey) = toParent.apply(end.$1, end.$2);
+    final back = Affine.rotation(-e.frame.rotation);
+    final (lx, ly) = back.apply(ex - sx, ey - sy);
+    if (lx * lx + ly * ly == 0) throw OperationRejected('the endpoints would coincide');
+    return ReplaceElement(e.copyWith(points: [0, 0, lx, ly], frame: Frame(sx, sy, e.frame.rotation)), opLabel: 'Move endpoint');
+  }
+
   /// Copies of the elements (and, for groups, everything inside them, with new ids) offset by (dx, dy). In each layer
   /// the copies go just above the topmost original of that layer, in the originals' order. Returns the operation and the
   /// ids of the new top-level copies.

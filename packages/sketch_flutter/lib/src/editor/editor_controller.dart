@@ -1021,7 +1021,9 @@ class SketchEditorController extends ChangeNotifier {
     try {
       final op = _gesture == _Gesture.rotating
           ? f.rotateOp(scene, h, _gestureStartDoc!, doc, snap: constrain)
-          : f.resizeOp(scene, h, _grabbed(f, h, doc), proportional: _keepsAspect(f) ? !constrain : constrain);
+          : h.isEndpoint
+              ? f.endpointOp(scene, h, _grabbed(f, h, doc), snap: constrain)
+              : f.resizeOp(scene, h, _grabbed(f, h, doc), proportional: _keepsAspect(f) ? !constrain : constrain);
       final fitted = op == null ? null : _refitText(op, h, f.oriented);
       _previewOp = fitted;
       _preview = fitted?.apply(scene).scene;
@@ -1038,7 +1040,7 @@ class SketchEditorController extends ChangeNotifier {
   /// Where the handle should be: its start position moved by the pointer's travel. A touch that grabbed the handle a few
   /// pixels off its centre therefore does not make the box jump to the finger.
   (double, double) _grabbed(SelectionFrame f, HandleHit h, (double, double) doc) {
-    final (hx, hy) = f.pointAt(h.hx, h.hy);
+    final (hx, hy) = f.handlePoint(h);
     final st = _gestureStartDoc!;
     return (hx + doc.$1 - st.$1, hy + doc.$2 - st.$2);
   }

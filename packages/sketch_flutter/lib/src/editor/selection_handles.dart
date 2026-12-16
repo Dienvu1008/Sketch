@@ -4,15 +4,28 @@ import 'dart:ui' as ui;
 import 'package:sketch_engine/sketch_engine.dart' as se;
 
 /// A handle under the pointer. [hx] and [hy] are -1, 0 or 1: the side of the box the handle sits on (0 = middle).
-/// A rotation handle has [isRotation] set and hx = hy = 0.
+/// A rotation handle has [isRotation] set and hx = hy = 0. An endpoint handle of a line or arrow has [endpoint] 0 (start)
+/// or 1 (end) and hx = hy = 0.
 class HandleHit {
-  const HandleHit(this.hx, this.hy, {this.isRotation = false});
+  const HandleHit(this.hx, this.hy, {this.isRotation = false}) : endpoint = null;
+  const HandleHit.endpoint(int this.endpoint)
+      : hx = 0,
+        hy = 0,
+        isRotation = false;
   final int hx, hy;
   final bool isRotation;
+  final int? endpoint;
   bool get isCorner => hx != 0 && hy != 0;
+  bool get isEndpoint => endpoint != null;
 
   @override
-  String toString() => isRotation ? 'HandleHit(rotate)' : 'HandleHit($hx, $hy)';
+  bool operator ==(Object other) => other is HandleHit && other.hx == hx && other.hy == hy && other.isRotation == isRotation && other.endpoint == endpoint;
+
+  @override
+  int get hashCode => Object.hash(hx, hy, isRotation, endpoint);
+
+  @override
+  String toString() => isRotation ? 'HandleHit(rotate)' : (isEndpoint ? 'HandleHit.endpoint($endpoint)' : 'HandleHit($hx, $hy)');
 }
 
 /// Handle geometry of a selection, in document space.
@@ -21,8 +34,11 @@ class HandleHit {
 /// its rotation and resizing works along its own axes ([se.Transforms.resizeLocal]).
 /// Several elements or a group: the axis-aligned union of their document bounds, resized with [se.Transforms.scaleAbout]
 /// about the opposite handle (uniformly when something is rotated, because rigid frames cannot shear).
+///
+/// One straight line or arrow ([se.Transforms.hasEndpoints]): two endpoint handles instead of the box handles and no
+/// rotation handle. Each endpoint moves on its own ([endpointOp]); the body is still dragged as a whole.
 class SelectionFrame {
-  SelectionFrame._(this.ids, this.box, this.toDocument, {required this.oriented, this.rotatable = true});
+  SelectionFrame._(this.ids, this.box, this.toDocument, {required this.oriented, this.rotatable = true, this.endpoints});
 
   /// Mouse and pen hover: handles are this many screen pixels from their centre.
   static const double mouseRadius = 7;
@@ -48,11 +64,24 @@ class SelectionFrame {
   /// False when the selection contains a frame: frames do not rotate (ADR-0014), so there is no rotation handle.
   final bool rotatable;
 
+  /// Document positions of the start and end of a single selected line or arrow; null otherwise.
+  final ((double, double), (double, double))? endpoints;
+
+  /// True when this frame shows endpoint handles instead of box handles.
+  bool get isLine => endpoints != null;
+
   static SelectionFrame? of(se.Scene scene, List<String> ids) {
     if (ids.isEmpty) return null;
     final rotatable = !ids.any((id) => scene.element(id) is se.FrameElement);
     if (ids.length == 1) {
       final e = scene.element(ids.single);
+      if (se.Transforms.hasEndpoints(e)) {
+        final b = se.geometryBox(e!);
+        final ends = se.Transforms.endpoints(scene, e.id);
+        if (b != null && b.isFinite && ends.$1.$1.isFinite && ends.$1.$2.isFinite && ends.$2.$1.isFinite && ends.$2.$2.isFinite) {
+          return SelectionFrame._(ids, b, scene.documentAffine(e.id), oriented: true, rotatable: false, endpoints: ends);
+        }
+      }
       if (e != null && e is! se.GroupElement) {
         final b = se.geometryBox(e);
         if (b != null && b.isFinite) return SelectionFrame._(ids, b, scene.documentAffine(e.id), oriented: true, rotatable: rotatable);
@@ -74,6 +103,37 @@ class SelectionFrame {
   }
 
   (double, double) get center => pointAt(0, 0);
+
+  /// Document position of handle [h]: an endpoint, or the box point it sits on.
+  (double, double) handlePoint(HandleHit h) {
+    final ends = endpoints;
+    if (h.endpoint case final i? when ends != null) return i == 0 ? ends.$1 : ends.$2;
+    return pointAt(h.hx, h.hy);
+  }
+  /// Moves endpoint handle [h] to [curDoc]; the other endpoint stays. With [snap] the line's angle is a multiple of
+  /// 15 degrees about the fixed endpoint (the length follows the pointer's projection). Throws [se.OperationRejected]
+  /// when both endpoints would coincide; null when nothing changes.
+  se.Operation? endpointOp(se.Scene scene, HandleHit h, (double, double) curDoc, {bool snap = false}) {
+    final ends = endpoints;
+    final i = h.endpoint;
+    if (ends == null || i == null) return null;
+    final fixed = i == 0 ? ends.$2 : ends.$1;
+    var (x, y) = curDoc;
+    if (snap) {
+      final dx = x - fixed.$1, dy = y - fixed.$2;
+      const step = math.pi / 12;
+      final a = (math.atan2(dy, dx) / step).round() * step;
+      // Exact zeros at multiples of 90 degrees, so a snapped vertical or horizontal line stays exactly so.
+      double clean(double v) => v.abs() < 1e-12 ? 0 : v;
+      final ux = clean(math.cos(a)), uy = clean(math.sin(a));
+      final len = dx * ux + dy * uy;
+      x = fixed.$1 + ux * len;
+      y = fixed.$2 + uy * len;
+    }
+    final cur = i == 0 ? ends.$1 : ends.$2;
+    if (x == cur.$1 && y == cur.$2) return null;
+    return se.Transforms.moveEndpoint(scene, ids.single, i, x, y);
+  }
 
   /// Whether document point ([x], [y]) lies inside the box (grown by [tolerance] document units).
   bool contains(double x, double y, {double tolerance = 0}) {
@@ -104,6 +164,7 @@ class SelectionFrame {
   /// The handles shown and hit-tested at this view. Edge handles are left out when the box is too small on screen for
   /// them to be told apart from the corners (and along a side of zero length, such as a horizontal line's height).
   List<(int, int)> handles(se.ViewTransform v) {
+    if (isLine) return const [];
     final (w, h) = _screenSize(v);
     final out = <(int, int)>[];
     for (final hy in const [-1, 0, 1]) {
@@ -148,6 +209,14 @@ class SelectionFrame {
   /// the nearest wins.
   HandleHit? hitHandle(se.ViewTransform v, double sx, double sy, {bool touch = false, ui.Size? viewport}) {
     final r = touch ? touchRadius : mouseRadius;
+    if (endpoints case final ends?) {
+      // The nearer endpoint wins when both are in reach (a line shorter than two targets on screen).
+      final (ax, ay) = v.toScreen(ends.$1.$1, ends.$1.$2);
+      final (bx, by) = v.toScreen(ends.$2.$1, ends.$2.$2);
+      final da = _d2(ax, ay, sx, sy), db = _d2(bx, by, sx, sy);
+      if (da > r * r && db > r * r) return null;
+      return HandleHit.endpoint(db < da ? 1 : 0);
+    }
     if (rotatable) {
       final (rx, ry) = rotationHandleScreen(v, viewport: viewport);
       if (_d2(rx, ry, sx, sy) <= r * r) return const HandleHit(0, 0, isRotation: true);
@@ -184,6 +253,22 @@ class SelectionFrame {
       ..style = ui.PaintingStyle.stroke
       ..strokeWidth = 1
       ..color = accent;
+    if (endpoints case final ends?) {
+      ui.Offset at((double, double) p) {
+        final (px, py) = v.toScreen(p.$1 + dx, p.$2 + dy);
+        return ui.Offset(px, py);
+      }
+
+      final a = at(ends.$1), b = at(ends.$2);
+      canvas.drawLine(a, b, line);
+      if (!showHandles) return;
+      final fill = ui.Paint()..color = const ui.Color(0xFFFFFFFF);
+      for (final p in [a, b]) {
+        canvas.drawCircle(p, handleSize / 2 + 1, fill);
+        canvas.drawCircle(p, handleSize / 2 + 1, line);
+      }
+      return;
+    }
     final outline = ui.Path()..addPolygon([scr(-1, -1), scr(1, -1), scr(1, 1), scr(-1, 1)], true);
     canvas.drawPath(outline, line);
     if (!showHandles) return;
@@ -223,7 +308,7 @@ class SelectionFrame {
   /// Resize that puts handle [h] at [curDoc]. With [proportional] (or for a multi-selection containing rotated content)
   /// the aspect ratio is kept. Throws [se.OperationRejected] when the box would flip or vanish; null when nothing changes.
   se.Operation? resizeOp(se.Scene scene, HandleHit h, (double, double) curDoc, {bool proportional = false}) {
-    if (h.isRotation) return null;
+    if (h.isRotation || h.isEndpoint) return null;
     if (oriented) {
       final inv = toDocument.invert();
       if (inv == null) return null;
