@@ -1,0 +1,734 @@
+{
+  "environment": {
+    "when": "2026-12-16T12:27:36.554489",
+    "os": "windows",
+    "osVersion": "\"Windows 10 Pro\" 10.0 (Build 26300)",
+    "cpus": 12,
+    "buildMode": "profile",
+    "devicePixelRatio": 1.0,
+    "logicalSize": [
+      1264.0,
+      661.0
+    ],
+    "displayRefreshHz": 75.0,
+    "spike": "overview bitmap (S4-3b); not a production feature"
+  },
+  "results": [
+    {
+      "scenario": "zoom out to 0.1 n=2000",
+      "mode": "layered",
+      "frames": 54,
+      "totalMs": {
+        "n": 54,
+        "avg": 17.88,
+        "p50": 2.15,
+        "p90": 70.93,
+        "p99": 80.6,
+        "max": 84.08
+      },
+      "over33ms": 12,
+      "framesFromCache": 38,
+      "framesFromOverview": 0,
+      "framesFromVector": 14,
+      "afterStop": {
+        "scenario": "stationary at 0.1 n=2000",
+        "mode": "layered",
+        "frames": 3,
+        "totalMs": {
+          "n": 3,
+          "avg": 58.6,
+          "p50": 56.42,
+          "p90": 67.4,
+          "p99": 67.4,
+          "max": 67.4
+        },
+        "over33ms": 3,
+        "framesFromCache": 0,
+        "framesFromOverview": 0,
+        "framesFromVector": 1
+      },
+      "msToFirstCachedOrOverviewFrame": null,
+      "msToFullQuality": 336.0
+    },
+    {
+      "scenario": "zoom in to 1 n=2000",
+      "mode": "layered",
+      "frames": 43,
+      "totalMs": {
+        "n": 43,
+        "avg": 28.85,
+        "p50": 2.23,
+        "p90": 72.92,
+        "p99": 75.44,
+        "max": 75.44
+      },
+      "over33ms": 19,
+      "framesFromCache": 24,
+      "framesFromOverview": 0,
+      "framesFromVector": 21,
+      "afterStop": {
+        "scenario": "stationary at 1 n=2000",
+        "mode": "layered",
+        "frames": 14,
+        "totalMs": {
+          "n": 14,
+          "avg": 26.5,
+          "p50": 17.68,
+          "p90": 52.99,
+          "p99": 53.0,
+          "max": 53.0
+        },
+        "over33ms": 5,
+        "framesFromCache": 0,
+        "framesFromOverview": 0,
+        "framesFromVector": 1
+      },
+      "msToFirstCachedOrOverviewFrame": null,
+      "msToFullQuality": 287.0
+    },
+    {
+      "scenario": "write 4 strokes at 0.15 with regeneration n=2000",
+      "mode": "layered",
+      "frames": 250,
+      "totalMs": {
+        "n": 250,
+        "avg": 2.12,
+        "p50": 1.51,
+        "p90": 2.52,
+        "p99": 39.76,
+        "max": 51.41
+      },
+      "over33ms": 3,
+      "framesFromCache": 130,
+      "framesFromOverview": 0,
+      "framesFromVector": 0,
+      "overviewRegenerations": 0,
+      "lastOverviewGenerationMs": 0.0
+    },
+    {
+      "scenario": "memory n=2000",
+      "mode": "layered",
+      "layeredCacheMB": 12.7,
+      "overviewMB": 0.0,
+      "rssMB": 207.0
+    },
+    {
+      "scenario": "overview generation n=2000",
+      "mode": "overview",
+      "ms": 33.1,
+      "overviewMB": 15.2,
+      "overviewScale": 1.051,
+      "layeredCacheMB": 12.7
+    },
+    {
+      "scenario": "zoom out to 0.1 n=2000",
+      "mode": "overview",
+      "frames": 72,
+      "totalMs": {
+        "n": 72,
+        "avg": 1.51,
+        "p50": 1.42,
+        "p90": 2.27,
+        "p99": 2.71,
+        "max": 3.27
+      },
+      "over33ms": 0,
+      "framesFromCache": 39,
+      "framesFromOverview": 40,
+      "framesFromVector": 0,
+      "afterStop": {
+        "scenario": "stationary at 0.1 n=2000",
+        "mode": "overview",
+        "frames": 22,
+        "totalMs": {
+          "n": 22,
+          "avg": 1.58,
+          "p50": 1.51,
+          "p90": 2.2,
+          "p99": 2.69,
+          "max": 2.69
+        },
+        "over33ms": 0,
+        "framesFromCache": 0,
+        "framesFromOverview": 1,
+        "framesFromVector": 0
+      },
+      "msToFirstCachedOrOverviewFrame": 14.0,
+      "msToFullQuality": 294.0
+    },
+    {
+      "scenario": "overview fidelity at scale 0.1 n=2000",
+      "mode": "overview",
+      "overviewScale": 1.051,
+      "meanAbsDiff": 0.407,
+      "maxDiff": 196,
+      "sharpnessRatio": 0.77
+    },
+    {
+      "scenario": "overview fidelity at scale 0.3 n=2000",
+      "mode": "overview",
+      "overviewScale": 1.051,
+      "meanAbsDiff": 1.841,
+      "maxDiff": 186,
+      "sharpnessRatio": 0.875
+    },
+    {
+      "scenario": "overview fidelity at scale 0.6 n=2000",
+      "mode": "overview",
+      "overviewScale": 1.051,
+      "meanAbsDiff": 3.163,
+      "maxDiff": 236,
+      "sharpnessRatio": 0.935
+    },
+    {
+      "scenario": "zoom in to 1 n=2000",
+      "mode": "overview",
+      "frames": 70,
+      "totalMs": {
+        "n": 70,
+        "avg": 1.45,
+        "p50": 1.23,
+        "p90": 2.32,
+        "p99": 2.73,
+        "max": 3.04
+      },
+      "over33ms": 0,
+      "framesFromCache": 23,
+      "framesFromOverview": 53,
+      "framesFromVector": 0,
+      "afterStop": {
+        "scenario": "stationary at 1 n=2000",
+        "mode": "overview",
+        "frames": 14,
+        "totalMs": {
+          "n": 14,
+          "avg": 1.32,
+          "p50": 1.41,
+          "p90": 1.96,
+          "p99": 2.3,
+          "max": 2.3
+        },
+        "over33ms": 0,
+        "framesFromCache": 0,
+        "framesFromOverview": 1,
+        "framesFromVector": 0
+      },
+      "msToFirstCachedOrOverviewFrame": 13.0,
+      "msToFullQuality": 284.0
+    },
+    {
+      "scenario": "write 4 strokes at 0.15 with regeneration n=2000",
+      "mode": "overview",
+      "frames": 234,
+      "totalMs": {
+        "n": 234,
+        "avg": 1.62,
+        "p50": 1.38,
+        "p90": 2.29,
+        "p99": 2.89,
+        "max": 26.08
+      },
+      "over33ms": 0,
+      "framesFromCache": 132,
+      "framesFromOverview": 0,
+      "framesFromVector": 0,
+      "overviewRegenerations": 4,
+      "lastOverviewGenerationMs": 47.7
+    },
+    {
+      "scenario": "memory n=2000",
+      "mode": "overview",
+      "layeredCacheMB": 12.7,
+      "overviewMB": 7.3,
+      "rssMB": 195.0
+    },
+    {
+      "scenario": "overview generation n=2000",
+      "mode": "progressive",
+      "ms": 41.0,
+      "overviewMB": 15.2,
+      "overviewScale": 1.051,
+      "layeredCacheMB": 12.7
+    },
+    {
+      "scenario": "zoom out to 0.1 n=2000",
+      "mode": "progressive",
+      "frames": 68,
+      "totalMs": {
+        "n": 68,
+        "avg": 1.52,
+        "p50": 1.39,
+        "p90": 2.46,
+        "p99": 2.71,
+        "max": 3.17
+      },
+      "over33ms": 0,
+      "framesFromCache": 38,
+      "framesFromOverview": 37,
+      "framesFromVector": 0,
+      "afterStop": {
+        "scenario": "stationary at 0.1 n=2000",
+        "mode": "progressive",
+        "frames": 22,
+        "totalMs": {
+          "n": 22,
+          "avg": 1.36,
+          "p50": 1.25,
+          "p90": 2.08,
+          "p99": 2.29,
+          "max": 2.29
+        },
+        "over33ms": 0,
+        "framesFromCache": 0,
+        "framesFromOverview": 1,
+        "framesFromVector": 0
+      },
+      "msToFirstCachedOrOverviewFrame": 12.0,
+      "msToFullQuality": 287.0
+    },
+    {
+      "scenario": "overview fidelity at scale 0.1 n=2000",
+      "mode": "progressive",
+      "overviewScale": 1.051,
+      "meanAbsDiff": 0.407,
+      "maxDiff": 196,
+      "sharpnessRatio": 0.77
+    },
+    {
+      "scenario": "overview fidelity at scale 0.3 n=2000",
+      "mode": "progressive",
+      "overviewScale": 1.051,
+      "meanAbsDiff": 1.841,
+      "maxDiff": 186,
+      "sharpnessRatio": 0.875
+    },
+    {
+      "scenario": "overview fidelity at scale 0.6 n=2000",
+      "mode": "progressive",
+      "overviewScale": 1.051,
+      "meanAbsDiff": 3.163,
+      "maxDiff": 236,
+      "sharpnessRatio": 0.935
+    },
+    {
+      "scenario": "zoom in to 1 n=2000",
+      "mode": "progressive",
+      "frames": 71,
+      "totalMs": {
+        "n": 71,
+        "avg": 1.49,
+        "p50": 1.39,
+        "p90": 2.27,
+        "p99": 2.78,
+        "max": 2.99
+      },
+      "over33ms": 0,
+      "framesFromCache": 24,
+      "framesFromOverview": 53,
+      "framesFromVector": 0,
+      "afterStop": {
+        "scenario": "stationary at 1 n=2000",
+        "mode": "progressive",
+        "frames": 14,
+        "totalMs": {
+          "n": 14,
+          "avg": 1.55,
+          "p50": 1.57,
+          "p90": 2.67,
+          "p99": 2.88,
+          "max": 2.88
+        },
+        "over33ms": 0,
+        "framesFromCache": 0,
+        "framesFromOverview": 1,
+        "framesFromVector": 0
+      },
+      "msToFirstCachedOrOverviewFrame": 13.0,
+      "msToFullQuality": 286.0
+    },
+    {
+      "scenario": "write 4 strokes at 0.15 with regeneration n=2000",
+      "mode": "progressive",
+      "frames": 242,
+      "totalMs": {
+        "n": 242,
+        "avg": 1.56,
+        "p50": 1.29,
+        "p90": 2.47,
+        "p99": 3.17,
+        "max": 17.29
+      },
+      "over33ms": 0,
+      "framesFromCache": 133,
+      "framesFromOverview": 0,
+      "framesFromVector": 0,
+      "overviewRegenerations": 4,
+      "lastOverviewGenerationMs": 37.9
+    },
+    {
+      "scenario": "memory n=2000",
+      "mode": "progressive",
+      "layeredCacheMB": 12.7,
+      "overviewMB": 7.3,
+      "rssMB": 216.0
+    },
+    {
+      "scenario": "zoom out to 0.1 n=10000",
+      "mode": "layered",
+      "frames": 37,
+      "totalMs": {
+        "n": 37,
+        "avg": 7.44,
+        "p50": 1.33,
+        "p90": 2.43,
+        "p99": 219.1,
+        "max": 219.1
+      },
+      "over33ms": 1,
+      "framesFromCache": 38,
+      "framesFromOverview": 0,
+      "framesFromVector": 3,
+      "afterStop": {
+        "scenario": "stationary at 0.1 n=10000",
+        "mode": "layered",
+        "frames": 1,
+        "totalMs": {
+          "n": 1,
+          "avg": 318.1,
+          "p50": 318.1,
+          "p90": 318.1,
+          "p99": 318.1,
+          "max": 318.1
+        },
+        "over33ms": 1,
+        "framesFromCache": 0,
+        "framesFromOverview": 0,
+        "framesFromVector": 1
+      },
+      "msToFirstCachedOrOverviewFrame": null,
+      "msToFullQuality": 774.0
+    },
+    {
+      "scenario": "zoom in to 1 n=10000",
+      "mode": "layered",
+      "frames": 28,
+      "totalMs": {
+        "n": 28,
+        "avg": 29.41,
+        "p50": 2.16,
+        "p90": 7.5,
+        "p99": 301.86,
+        "max": 301.86
+      },
+      "over33ms": 3,
+      "framesFromCache": 25,
+      "framesFromOverview": 0,
+      "framesFromVector": 8,
+      "afterStop": {
+        "scenario": "stationary at 1 n=10000",
+        "mode": "layered",
+        "frames": 20,
+        "totalMs": {
+          "n": 20,
+          "avg": 27.36,
+          "p50": 17.54,
+          "p90": 60.27,
+          "p99": 97.5,
+          "max": 97.5
+        },
+        "over33ms": 4,
+        "framesFromCache": 0,
+        "framesFromOverview": 0,
+        "framesFromVector": 1
+      },
+      "msToFirstCachedOrOverviewFrame": null,
+      "msToFullQuality": 313.0
+    },
+    {
+      "scenario": "write 4 strokes at 0.15 with regeneration n=10000",
+      "mode": "layered",
+      "frames": 249,
+      "totalMs": {
+        "n": 249,
+        "avg": 1.78,
+        "p50": 1.65,
+        "p90": 2.51,
+        "p99": 5.7,
+        "max": 8.74
+      },
+      "over33ms": 0,
+      "framesFromCache": 133,
+      "framesFromOverview": 0,
+      "framesFromVector": 0,
+      "overviewRegenerations": 0,
+      "lastOverviewGenerationMs": 37.9
+    },
+    {
+      "scenario": "memory n=10000",
+      "mode": "layered",
+      "layeredCacheMB": 12.7,
+      "overviewMB": 0.0,
+      "rssMB": 428.0
+    },
+    {
+      "scenario": "overview generation n=10000",
+      "mode": "overview",
+      "ms": 155.0,
+      "overviewMB": 15.9,
+      "overviewScale": 0.536,
+      "layeredCacheMB": 12.7
+    },
+    {
+      "scenario": "zoom out to 0.1 n=10000",
+      "mode": "overview",
+      "frames": 75,
+      "totalMs": {
+        "n": 75,
+        "avg": 1.71,
+        "p50": 1.41,
+        "p90": 2.5,
+        "p99": 4.24,
+        "max": 8.08
+      },
+      "over33ms": 0,
+      "framesFromCache": 40,
+      "framesFromOverview": 39,
+      "framesFromVector": 0,
+      "afterStop": {
+        "scenario": "stationary at 0.1 n=10000",
+        "mode": "overview",
+        "frames": 21,
+        "totalMs": {
+          "n": 21,
+          "avg": 1.56,
+          "p50": 1.47,
+          "p90": 2.25,
+          "p99": 2.38,
+          "max": 2.38
+        },
+        "over33ms": 0,
+        "framesFromCache": 0,
+        "framesFromOverview": 1,
+        "framesFromVector": 0
+      },
+      "msToFirstCachedOrOverviewFrame": 14.0,
+      "msToFullQuality": 425.0
+    },
+    {
+      "scenario": "overview fidelity at scale 0.1 n=10000",
+      "mode": "overview",
+      "overviewScale": 0.536,
+      "meanAbsDiff": 1.815,
+      "maxDiff": 218,
+      "sharpnessRatio": 0.777
+    },
+    {
+      "scenario": "overview fidelity at scale 0.3 n=10000",
+      "mode": "overview",
+      "overviewScale": 0.536,
+      "meanAbsDiff": 5.487,
+      "maxDiff": 198,
+      "sharpnessRatio": 0.853
+    },
+    {
+      "scenario": "overview fidelity at scale 0.6 n=10000",
+      "mode": "overview",
+      "overviewScale": 0.536,
+      "meanAbsDiff": 7.345,
+      "maxDiff": 242,
+      "sharpnessRatio": 0.752
+    },
+    {
+      "scenario": "zoom in to 1 n=10000",
+      "mode": "overview",
+      "frames": 61,
+      "totalMs": {
+        "n": 61,
+        "avg": 7.35,
+        "p50": 1.85,
+        "p90": 4.4,
+        "p99": 91.01,
+        "max": 98.14
+      },
+      "over33ms": 4,
+      "framesFromCache": 23,
+      "framesFromOverview": 36,
+      "framesFromVector": 7,
+      "afterStop": {
+        "scenario": "stationary at 1 n=10000",
+        "mode": "overview",
+        "frames": 15,
+        "totalMs": {
+          "n": 15,
+          "avg": 22.96,
+          "p50": 20.45,
+          "p90": 40.0,
+          "p99": 60.27,
+          "max": 60.27
+        },
+        "over33ms": 2,
+        "framesFromCache": 0,
+        "framesFromOverview": 0,
+        "framesFromVector": 1
+      },
+      "msToFirstCachedOrOverviewFrame": null,
+      "msToFullQuality": 322.0
+    },
+    {
+      "scenario": "write 4 strokes at 0.15 with regeneration n=10000",
+      "mode": "overview",
+      "frames": 194,
+      "totalMs": {
+        "n": 194,
+        "avg": 1.75,
+        "p50": 1.55,
+        "p90": 2.56,
+        "p99": 5.05,
+        "max": 9.07
+      },
+      "over33ms": 0,
+      "framesFromCache": 131,
+      "framesFromOverview": 0,
+      "framesFromVector": 0,
+      "overviewRegenerations": 4,
+      "lastOverviewGenerationMs": 156.8
+    },
+    {
+      "scenario": "memory n=10000",
+      "mode": "overview",
+      "layeredCacheMB": 12.7,
+      "overviewMB": 13.7,
+      "rssMB": 397.0
+    },
+    {
+      "scenario": "overview generation n=10000",
+      "mode": "progressive",
+      "ms": 159.4,
+      "overviewMB": 15.9,
+      "overviewScale": 0.536,
+      "layeredCacheMB": 12.7
+    },
+    {
+      "scenario": "zoom out to 0.1 n=10000",
+      "mode": "progressive",
+      "frames": 73,
+      "totalMs": {
+        "n": 73,
+        "avg": 1.69,
+        "p50": 1.47,
+        "p90": 2.48,
+        "p99": 5.06,
+        "max": 8.27
+      },
+      "over33ms": 0,
+      "framesFromCache": 39,
+      "framesFromOverview": 38,
+      "framesFromVector": 0,
+      "afterStop": {
+        "scenario": "stationary at 0.1 n=10000",
+        "mode": "progressive",
+        "frames": 21,
+        "totalMs": {
+          "n": 21,
+          "avg": 1.49,
+          "p50": 1.3,
+          "p90": 2.31,
+          "p99": 2.69,
+          "max": 2.69
+        },
+        "over33ms": 0,
+        "framesFromCache": 0,
+        "framesFromOverview": 1,
+        "framesFromVector": 0
+      },
+      "msToFirstCachedOrOverviewFrame": 14.0,
+      "msToFullQuality": 430.0
+    },
+    {
+      "scenario": "overview fidelity at scale 0.1 n=10000",
+      "mode": "progressive",
+      "overviewScale": 0.536,
+      "meanAbsDiff": 1.815,
+      "maxDiff": 218,
+      "sharpnessRatio": 0.777
+    },
+    {
+      "scenario": "overview fidelity at scale 0.3 n=10000",
+      "mode": "progressive",
+      "overviewScale": 0.536,
+      "meanAbsDiff": 5.487,
+      "maxDiff": 198,
+      "sharpnessRatio": 0.853
+    },
+    {
+      "scenario": "overview fidelity at scale 0.6 n=10000",
+      "mode": "progressive",
+      "overviewScale": 0.536,
+      "meanAbsDiff": 7.345,
+      "maxDiff": 242,
+      "sharpnessRatio": 0.752
+    },
+    {
+      "scenario": "zoom in to 1 n=10000",
+      "mode": "progressive",
+      "frames": 65,
+      "totalMs": {
+        "n": 65,
+        "avg": 6.34,
+        "p50": 4.77,
+        "p90": 14.36,
+        "p99": 15.39,
+        "max": 16.23
+      },
+      "over33ms": 0,
+      "framesFromCache": 23,
+      "framesFromOverview": 46,
+      "framesFromVector": 0,
+      "afterStop": {
+        "scenario": "stationary at 1 n=10000",
+        "mode": "progressive",
+        "frames": 7,
+        "totalMs": {
+          "n": 7,
+          "avg": 10.43,
+          "p50": 11.09,
+          "p90": 14.62,
+          "p99": 15.08,
+          "max": 15.08
+        },
+        "over33ms": 0,
+        "framesFromCache": 0,
+        "framesFromOverview": 1,
+        "framesFromVector": 0
+      },
+      "msToFirstCachedOrOverviewFrame": 16.0,
+      "msToFullQuality": 335.0
+    },
+    {
+      "scenario": "write 4 strokes at 0.15 with regeneration n=10000",
+      "mode": "progressive",
+      "frames": 170,
+      "totalMs": {
+        "n": 170,
+        "avg": 6.74,
+        "p50": 5.91,
+        "p90": 13.85,
+        "p99": 16.35,
+        "max": 25.52
+      },
+      "over33ms": 0,
+      "framesFromCache": 118,
+      "framesFromOverview": 0,
+      "framesFromVector": 0,
+      "overviewRegenerations": 4,
+      "lastOverviewGenerationMs": 164.0
+    },
+    {
+      "scenario": "memory n=10000",
+      "mode": "progressive",
+      "layeredCacheMB": 12.7,
+      "overviewMB": 13.7,
+      "rssMB": 377.0
+    }
+  ]
+}

@@ -94,6 +94,10 @@ Another cache layer is added only if that evidence shows a meaningful user-visib
   - Opening a text field showed the soft keyboard, which resized the canvas; the cache was invalidated (cache 0 MB, p50 31 ms while typing at 10,000 elements).
   - The overview bitmap is still not implemented, as decided. This device data is the stronger evidence the owner asked for, and is reported for the next decision.
 
-## S4-3b: viewport changes (status unchanged: Proposed)
+## S4-3b: viewport changes and the overview spike (status unchanged: Proposed)
 
 - **Viewport:** a size change alone no longer invalidates the cache; it serves while its bitmaps cover the new viewport. A new pixel ratio still invalidates. On the Note10+ (one run), typing with the soft keyboard open went from 8 to 15 vector frames and a 0 MB cache to all frames from the cache. See `docs/sketch/S4-3b-report.md`.
+- **Overview bitmap:** spiked only (`example/lib/overview_spike.dart`); no production code.
+  - A progressive overview (drawn upscaled as a preview until the sharp capture lands) removed most deep-zoom stutter on the Note10+ (worst frame 99 to 118 ms against up to 371 ms) and halved the time to full quality (about 1.15 s against 1.9 to 2.4 s).
+  - Costs: a blurry preview above about 0.25 zoom (sharpness 0.65), 0.74 s regeneration at 10,000 elements on the device, and hitches if it is regenerated on every edit.
+  - A production design needs a resolution and memory budget decision for DPR 4 and deferred, chunked regeneration. It will be proposed separately; no ADR is accepted yet.

@@ -4,6 +4,7 @@ import 'package:sketch_flutter/sketch_flutter.dart';
 import 'bench.dart';
 import 'editor_bench.dart';
 import 'editor_page.dart';
+import 'overview_spike.dart';
 import 'proxy_bench.dart';
 import 's4_bench.dart';
 import 'sketch_page.dart';
@@ -34,6 +35,7 @@ class ExampleApp extends StatelessWidget {
               'proxy' => ProxyBenchPage(auto: true, outPath: _out.isEmpty ? null : _out),
               's4' => S4BenchPage(auto: true, outPath: _out.isEmpty ? null : _out),
               'editor' => EditorBenchPage(auto: true, exitWhenDone: true, outPath: _out.isEmpty ? null : _out),
+              'overview' => OverviewSpikePage(auto: true, exitWhenDone: true, outPath: _out.isEmpty ? null : _out),
               _ => BenchPage(auto: true, outPath: _out.isEmpty ? null : _out, suite: _suite),
             }
           : const _Home(),
