@@ -30,6 +30,8 @@ class ExampleApp extends StatelessWidget {
       title: 'Sketch engine example',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
+      // The Sketch widgets' strings: the English implementation of the localization contract (S5-1a).
+      localizationsDelegates: const [SketchLocalizationsDelegate.english],
       home: _auto == 'bench'
           ? switch (_suite) {
               'proxy' => ProxyBenchPage(auto: true, outPath: _out.isEmpty ? null : _out),

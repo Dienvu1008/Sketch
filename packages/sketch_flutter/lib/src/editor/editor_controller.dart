@@ -12,6 +12,7 @@ import '../gesture_proxy.dart';
 import '../layered_cache.dart';
 import '../scene_painter.dart';
 import '../text_layout.dart';
+import '../l10n/sketch_localizations.dart';
 import 'selection_handles.dart';
 
 enum SketchTool { pen, eraser, select, pan, shape, text, sticky, frame, connector }
@@ -108,11 +109,61 @@ class ConnectorSettings {
       routing: routing ?? this.routing, startArrow: startArrow ?? this.startArrow, endArrow: endArrow ?? this.endArrow, dash: dash ?? this.dash);
 }
 
-/// Why an action did nothing. Shown to the user; never thrown.
+/// What an [EditorNotice] is about. The text comes from [SketchLocalizations.notice], so a host shows it in its own
+/// language.
+enum EditorNoticeCode {
+  /// The active layer was removed (for example by undo).
+  activeLayerMissing,
+
+  /// The active layer is locked (`args['layer']`: its name).
+  layerLocked,
+
+  /// The active layer is hidden (`args['layer']`: its name).
+  layerHidden,
+
+  /// Adding to a frame needs exactly one frame in the selection.
+  selectOneFrame,
+
+  /// The element is locked.
+  elementLocked,
+
+  /// An image shows a placeholder (`args['missing']`: true for missing bytes, false for damaged bytes; `args['asset']`).
+  imageUnavailable,
+
+  /// Connector ends attached to missing or ineligible objects (`args['count']`).
+  connectorEndsDangling,
+
+  /// Connector style values this version does not know (`args['count']`).
+  connectorValuesUnknown,
+
+  /// The engine refused an operation ([EditorNotice.rejection]; `args` holds its details).
+  rejected,
+
+  /// An image import was refused ([EditorNotice.importRefusal]; `args` holds its details).
+  importRefused,
+}
+
+/// Why an action did nothing, or something the user should know. Shown by the host; never thrown. It carries a code
+/// and values, not text: `SketchLocalizations.of(context).notice(n)` gives the text in the user's language.
 class EditorNotice {
-  const EditorNotice(this.message, {this.isError = false});
-  final String message;
+  const EditorNotice(this.code, {this.isError = false, this.args = const {}, this.rejection, this.importRefusal});
+
+  /// A notice for an operation the engine refused.
+  factory EditorNotice.rejected(se.OperationRejected e) => EditorNotice(EditorNoticeCode.rejected, isError: true, rejection: e.code, args: e.details);
+
+  final EditorNoticeCode code;
   final bool isError;
+
+  /// Values for the message (see [EditorNoticeCode]).
+  final Map<String, Object?> args;
+  final se.RejectionCode? rejection;
+  final se.ImportRefusal? importRefusal;
+
+  /// The English text, for logs and tests. A user interface shows `SketchLocalizations.of(context).notice(this)`.
+  String get message => const SketchLocalizationsEn().notice(this);
+
+  @override
+  String toString() => 'EditorNotice(${code.name}${rejection == null ? '' : ' ${rejection!.name}'}, $args)';
 }
 
 enum _Gesture { none, drawing, erasing, marquee, pressing, dragging, panning, creatingShape, creatingText, creatingFrame, creatingConnector, resizing, rotating }
@@ -148,9 +199,11 @@ class SketchEditorController extends ChangeNotifier {
   /// A unique id without a dependency: time in microseconds plus a counter, base 36.
   static String newId(String prefix) => '$prefix-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${(_idCounter++).toRadixString(36)}';
 
-  static se.SketchDocument newDocument({String title = 'Untitled sketch'}) {
+  /// A new empty document. [localizations] names it and its first layer (English by default).
+  static se.SketchDocument newDocument({String? title, SketchLocalizations localizations = const SketchLocalizationsEn()}) {
     final now = DateTime.now().toUtc();
-    return se.SketchDocument(id: newId('sketch'), title: title, createdAt: now, updatedAt: now, scene: se.Scene.empty());
+    return se.SketchDocument(
+        id: newId('sketch'), title: title ?? localizations.untitledSketch, createdAt: now, updatedAt: now, scene: se.Scene.empty(layerName: localizations.defaultLayerName(1)));
   }
 
   late se.SketchDocument _document;
@@ -192,17 +245,15 @@ class SketchEditorController extends ChangeNotifier {
     }
     _bumpScene();
     for (final p in se.assetDiagnostics(doc.scene, doc.assets)) {
-      _notice(EditorNotice('${p.status == se.AssetStatus.missing ? 'An image is missing' : 'An image is damaged'} (${p.reason}). Its placeholder is kept; nothing was removed.', isError: true));
+      _notice(EditorNotice(EditorNoticeCode.imageUnavailable, isError: true, args: {'missing': p.status == se.AssetStatus.missing, 'asset': p.id, 'problem': p.code}));
     }
     // Connectors attached to missing objects, or with values this version does not know: kept, and said so (ADR-0015).
     final connectorProblems = se.Connectors.diagnostics(doc.scene);
     if (connectorProblems.isNotEmpty) {
       final dangling = connectorProblems.where((d) => d.code != 'unknown-value').length;
       final unknown = connectorProblems.length - dangling;
-      _notice(EditorNotice([
-        if (dangling > 0) '$dangling connector end${dangling == 1 ? ' is' : 's are'} attached to objects that are missing or cannot take connectors; they are drawn at their last known position and kept.',
-        if (unknown > 0) '$unknown connector style value${unknown == 1 ? ' is' : 's are'} not supported by this version; the default is shown and the original is kept when saving.',
-      ].join(' '), isError: dangling > 0));
+      if (dangling > 0) _notice(EditorNotice(EditorNoticeCode.connectorEndsDangling, isError: true, args: {'count': dangling}));
+      if (unknown > 0) _notice(EditorNotice(EditorNoticeCode.connectorValuesUnknown, args: {'count': unknown}));
     }
   }
 
@@ -247,12 +298,12 @@ class SketchEditorController extends ChangeNotifier {
   String? insertImage(Uint8List bytes, {(double, double)? at, String? name}) {
     final problem = _drawableLayerProblem();
     if (problem != null) {
-      _notice(EditorNotice(problem, isError: true));
+      _notice(problem);
       return null;
     }
     final r = se.importImage(bytes, limits: assetLimits);
     if (!r.ok) {
-      _notice(EditorNotice(r.refusal!, isError: true));
+      _notice(EditorNotice(EditorNoticeCode.importRefused, isError: true, importRefusal: r.refusalCode, args: r.details));
       return null;
     }
     final a = r.asset!;
@@ -442,7 +493,7 @@ class SketchEditorController extends ChangeNotifier {
 
   void addLayer() {
     final id = newId('layer');
-    _apply(se.AddLayer(se.Layer(id: id, name: 'Layer ${scene.layers.length + 1}')));
+    _apply(se.AddLayer(se.Layer(id: id, name: localizations.defaultLayerName(scene.layers.length + 1))));
     _activeLayerId = id;
     notifyListeners();
   }
@@ -529,7 +580,7 @@ class SketchEditorController extends ChangeNotifier {
       final (op, created) = se.Frames.duplicate(scene, ids, () => newId('copy'), dx: off, dy: off);
       if (_apply(op)) select(created);
     } on se.OperationRejected catch (e) {
-      _notice(EditorNotice(e.message, isError: true));
+      _notice(EditorNotice.rejected(e));
     }
   }
 
@@ -548,7 +599,7 @@ class SketchEditorController extends ChangeNotifier {
       history.end();
     } on se.OperationRejected catch (e) {
       history.rollback();
-      _notice(EditorNotice(e.message, isError: true));
+      _notice(EditorNotice.rejected(e));
     }
     _selectionChanged();
     _bumpScene();
@@ -561,7 +612,7 @@ class SketchEditorController extends ChangeNotifier {
     try {
       _apply(build());
     } on se.OperationRejected catch (e) {
-      _notice(EditorNotice(e.message, isError: true));
+      _notice(EditorNotice.rejected(e));
     }
   }
 
@@ -594,7 +645,7 @@ class SketchEditorController extends ChangeNotifier {
       _bumpScene();
       return true;
     } on se.OperationRejected catch (e) {
-      _notice(EditorNotice(e.message, isError: true));
+      _notice(EditorNotice.rejected(e));
       return false;
     }
   }
@@ -721,11 +772,11 @@ class SketchEditorController extends ChangeNotifier {
   /// Called with screen coordinates when the arbiter reports a context-menu request (secondary mouse button).
   void Function(double x, double y)? onContextMenu;
 
-  String? _drawableLayerProblem() {
+  EditorNotice? _drawableLayerProblem() {
     final l = scene.layerById(_activeLayerId);
-    if (l == null) return 'The active layer no longer exists.';
-    if (l.locked) return 'Layer "${l.name}" is locked. Unlock it or choose another layer to draw.';
-    if (!l.visible) return 'Layer "${l.name}" is hidden. Show it or choose another layer to draw.';
+    if (l == null) return const EditorNotice(EditorNoticeCode.activeLayerMissing, isError: true);
+    if (l.locked) return EditorNotice(EditorNoticeCode.layerLocked, isError: true, args: {'layer': l.name});
+    if (!l.visible) return EditorNotice(EditorNoticeCode.layerHidden, isError: true, args: {'layer': l.name});
     return null;
   }
 
@@ -747,7 +798,7 @@ class SketchEditorController extends ChangeNotifier {
       case SketchTool.pen:
         final problem = _drawableLayerProblem();
         if (problem != null) {
-          _notice(EditorNotice(problem, isError: true));
+          _notice(problem);
           _gesture = _Gesture.none;
           return;
         }
@@ -758,7 +809,7 @@ class SketchEditorController extends ChangeNotifier {
       case SketchTool.shape:
         final problem = _drawableLayerProblem();
         if (problem != null) {
-          _notice(EditorNotice(problem, isError: true));
+          _notice(problem);
           _gesture = _Gesture.none;
           return;
         }
@@ -769,7 +820,7 @@ class SketchEditorController extends ChangeNotifier {
       case SketchTool.frame:
         final problem = _drawableLayerProblem();
         if (problem != null) {
-          _notice(EditorNotice(problem, isError: true));
+          _notice(problem);
           _gesture = _Gesture.none;
           return;
         }
@@ -779,7 +830,7 @@ class SketchEditorController extends ChangeNotifier {
       case SketchTool.connector:
         final problem = _drawableLayerProblem();
         if (problem != null) {
-          _notice(EditorNotice(problem, isError: true));
+          _notice(problem);
           _gesture = _Gesture.none;
           return;
         }
@@ -793,7 +844,7 @@ class SketchEditorController extends ChangeNotifier {
       case SketchTool.sticky:
         final problem = _drawableLayerProblem();
         if (problem != null) {
-          _notice(EditorNotice(problem, isError: true));
+          _notice(problem);
           _gesture = _Gesture.none;
           return;
         }
@@ -947,13 +998,13 @@ class SketchEditorController extends ChangeNotifier {
     return se.Rect(math.min(st.$1, cur.$1), math.min(st.$2, cur.$2), math.max(st.$1, cur.$1), math.max(st.$2, cur.$2));
   }
 
-  String _nextFrameTitle() => 'Frame ${scene.elements.values.whereType<se.FrameElement>().length + 1}';
+  String _nextFrameTitle() => localizations.defaultFrameTitle(scene.elements.values.whereType<se.FrameElement>().length + 1);
 
   bool _applyOrNoticeOk(se.Operation Function() build) {
     try {
       return _apply(build());
     } on se.OperationRejected catch (e) {
-      _notice(EditorNotice(e.message, isError: true));
+      _notice(EditorNotice.rejected(e));
       return false;
     }
   }
@@ -980,7 +1031,7 @@ class SketchEditorController extends ChangeNotifier {
   void addSelectionToFrame() {
     final f = _selectedFrame;
     if (f == null) {
-      _notice(const EditorNotice('Select one frame together with the elements to add to it.', isError: true));
+      _notice(const EditorNotice(EditorNoticeCode.selectOneFrame, isError: true));
       return;
     }
     final others = [for (final id in _editable) if (id != f.id) id];
@@ -1250,7 +1301,7 @@ class SketchEditorController extends ChangeNotifier {
       _selection.removeAll(hits);
       _bumpScene();
     } on se.OperationRejected catch (e) {
-      _notice(EditorNotice(e.message, isError: true));
+      _notice(EditorNotice.rejected(e));
     }
   }
 
@@ -1463,7 +1514,7 @@ class SketchEditorController extends ChangeNotifier {
     final e = scene.element(id);
     if (e is! se.TextElement && e is! se.StickyNoteElement && e is! se.ConnectorElement) return false;
     if (e!.locked || _layerOf(id) == null || (scene.layerById(_layerOf(id)!)?.locked ?? true)) {
-      _notice(const EditorNotice('This element is locked.', isError: true));
+      _notice(const EditorNotice(EditorNoticeCode.elementLocked, isError: true));
       return false;
     }
     if (isEditingText) commitTextEdit();
@@ -1549,7 +1600,7 @@ class SketchEditorController extends ChangeNotifier {
     try {
       _preview = (_editIsNew ? se.Edits.add(_activeLayerId, e) : se.ReplaceElement(e, opLabel: 'Edit text')).apply(scene).scene;
     } on se.OperationRejected catch (err) {
-      _notice(EditorNotice(err.message, isError: true));
+      _notice(EditorNotice.rejected(err));
     }
     _bumpScene(keepCache: true);
     _bumpOverlay();
@@ -1833,6 +1884,22 @@ class SketchEditorController extends ChangeNotifier {
     final out = List.of(_notices);
     _notices.clear();
     return out;
+  }
+
+  SketchLocalizations _localizations = const SketchLocalizationsEn();
+
+  /// The strings used for content the editor names itself (new layers and frames) and for image placeholders. The
+  /// canvas sets it from its widget tree ([SketchLocalizations.of]); English until then. Notices carry codes and are
+  /// translated where they are shown.
+  SketchLocalizations get localizations => _localizations;
+  set localizations(SketchLocalizations l) {
+    if (identical(l, _localizations)) return;
+    _localizations = l;
+    images.localizations = l;
+    // Placeholder labels are part of the cached pictures. SketchCanvas sets this during build; that is safe because
+    // committedTick only drives a painter's repaint (no notifyListeners, no rebuild).
+    cache.invalidate();
+    committedTick.value++;
   }
 
   void _notice(EditorNotice n) {

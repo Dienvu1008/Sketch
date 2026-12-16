@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:sketch_engine/sketch_engine.dart' as se;
 
 import 'flutter_sink.dart';
+import 'render_warning.dart';
 
 /// Largest side of an exported image, in pixels.
 const int maxExportSide = 16000;
@@ -23,7 +24,8 @@ class SketchImageExport {
   final bool clamped;
 
   /// What could not be drawn faithfully (missing images, ...).
-  final List<String> warnings;
+  /// What could not be drawn faithfully, as typed warnings (SketchLocalizations.renderWarning turns them into text).
+  final List<SketchRenderWarning> warnings;
 }
 
 /// Renders [scene], or [region] of it, to an image with the same walker and sink as the editor.
@@ -52,7 +54,7 @@ Future<SketchImageExport> renderSceneImage(
   final rec = ui.PictureRecorder();
   final canvas = ui.Canvas(rec);
   if (background != null) canvas.drawRect(ui.Rect.fromLTWH(0, 0, pw.toDouble(), ph.toDouble()), ui.Paint()..color = background);
-  final warnings = <String>[];
+  final warnings = <SketchRenderWarning>[];
   final sink = FlutterRenderSink(canvas, view, images: images, warnings: warnings);
   se.walkScene(scene, sink, options: se.RenderOptions(viewRect: r, lodTolerance: options.lodTolerance, includeHiddenLayers: options.includeHiddenLayers));
   final pic = rec.endRecording();

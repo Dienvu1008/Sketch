@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:sketch_engine/sketch_engine.dart' as se;
 
 import 'flutter_sink.dart';
+import 'l10n/sketch_localizations.dart';
 
 /// Optional second interface of a [SketchImageResolver]: what a placeholder should say when no image can be drawn.
 abstract interface class SketchImageStatus {
@@ -44,17 +45,21 @@ class AssetImageCache implements SketchImageResolver, SketchImageStatus {
   int get decodedCount => _images.length;
 
   /// Why [id] cannot be shown (missing, damaged, undecodable), or null.
-  String? problemFor(String id) {
+  ImagePlaceholderReason? problemFor(String id) {
     final a = assets()[id];
-    if (a == null) return 'Image missing';
-    if (a.status == se.AssetStatus.missing) return 'Image missing';
-    if (a.status == se.AssetStatus.damaged) return 'Image damaged';
-    final f = _failed[id];
-    return f == null ? null : 'Image unreadable';
+    if (a == null || a.status == se.AssetStatus.missing) return ImagePlaceholderReason.missing;
+    if (a.status == se.AssetStatus.damaged) return ImagePlaceholderReason.damaged;
+    return _failed[id] == null ? null : ImagePlaceholderReason.unreadable;
   }
 
+  /// The strings of the placeholder labels (set by the editor from its widget tree; English by default).
+  SketchLocalizations localizations = const SketchLocalizationsEn();
+
   @override
-  String? placeholderLabel(se.AssetRef asset) => problemFor(asset.id);
+  String? placeholderLabel(se.AssetRef asset) {
+    final r = problemFor(asset.id);
+    return r == null ? null : localizations.imagePlaceholder(r);
+  }
 
   @override
   ui.Image? imageFor(se.AssetRef asset) {

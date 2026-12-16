@@ -7,6 +7,7 @@ import 'package:flutter/painting.dart' show FontWeight, TextDirection, TextPaint
 import 'package:sketch_engine/sketch_engine.dart' as se;
 
 import 'asset_images.dart';
+import 'render_warning.dart';
 import 'text_layout.dart';
 
 /// Resolves an asset reference to a decoded image. The engine never holds image data; the host does.
@@ -78,7 +79,7 @@ ui.Color _argb(int argb, double alpha) {
 /// The canvas therefore never receives a large offset, only a screen-sized one for visible elements. A single root
 /// translation by a large offset measurably loses sub-pixel accuracy (S1 report, section S1-2).
 class FlutterRenderSink implements se.RenderSink {
-  FlutterRenderSink(this.canvas, this.view, {PathCache? paths, this.images, List<String>? warnings})
+  FlutterRenderSink(this.canvas, this.view, {PathCache? paths, this.images, List<SketchRenderWarning>? warnings})
       : paths = paths ?? PathCache(),
         warnings = warnings ?? [];
 
@@ -86,7 +87,7 @@ class FlutterRenderSink implements se.RenderSink {
   final se.ViewTransform view;
   final PathCache paths;
   final SketchImageResolver? images;
-  final List<String> warnings;
+  final List<SketchRenderWarning> warnings;
   final Map<String, TextPainter> _text = {};
   final Set<String> _warned = {};
 
@@ -184,7 +185,7 @@ class FlutterRenderSink implements se.RenderSink {
     if (img == null) {
       final res = images;
       final label = res is SketchImageStatus ? (res as SketchImageStatus).placeholderLabel(r.asset) : null;
-      if (_warned.add(r.asset.id)) warnings.add('image asset ${r.asset.id} is not available${label == null ? '' : ' ($label)'}; a placeholder is drawn');
+      if (_warned.add(r.asset.id)) warnings.add(SketchRenderWarning(SketchRenderWarningCode.imageUnavailable, assetId: r.asset.id));
       _placeholder(dst, label, loading: res is SketchImageStatus && label == null);
       return;
     }

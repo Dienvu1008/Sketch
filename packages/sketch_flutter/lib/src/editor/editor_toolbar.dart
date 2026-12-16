@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:sketch_engine/sketch_engine.dart' as se;
 
+import '../l10n/sketch_localizations.dart';
 import 'editor_controller.dart';
 
 /// A compact tool bar: mode, tools, shapes, text and notes, brush type, color, width, opacity, undo, redo, object
@@ -30,9 +31,11 @@ class SketchToolbar extends StatelessWidget {
       builder: (context, _) {
         final c = controller;
         final b = c.brush;
-        Widget tool(SketchTool t, IconData icon, String tip, String key) => IconButton(
+        final l = SketchLocalizations.of(context);
+        String tip(String label, SketchShortcut s) => l.withShortcut(label, l.shortcut(s));
+        Widget tool(SketchTool t, IconData icon, SketchShortcut key) => IconButton(
               key: ValueKey('tool-${t.name}'),
-              tooltip: '$tip ($key)',
+              tooltip: tip(l.toolName(t), key),
               isSelected: c.tool == t,
               icon: Icon(icon),
               onPressed: () => c.tool = t,
@@ -46,7 +49,7 @@ class SketchToolbar extends StatelessWidget {
         final (fontSize, fontWeight, align) = textStyle ?? (c.textSettings.fontSize, c.textSettings.fontWeight, c.textSettings.align);
         final shapeTool = PopupMenuButton<se.ShapeKind>(
           key: const ValueKey('tool-shape'),
-          tooltip: 'Shape: ${_shapeName(sh.kind)} (R, O, L, A)',
+          tooltip: tip(l.shapeToolTooltip(l.shapeKindName(sh.kind)), SketchShortcut.shapes),
           initialValue: sh.kind,
           icon: Icon(_shapeIcon(sh.kind), color: c.tool == SketchTool.shape ? Theme.of(context).colorScheme.primary : null),
           onSelected: (k) {
@@ -58,34 +61,36 @@ class SketchToolbar extends StatelessWidget {
               PopupMenuItem(
                   key: ValueKey('shape-${k.name}'),
                   value: k,
-                  child: Row(children: [Icon(_shapeIcon(k)), const SizedBox(width: 8), Flexible(child: Text(_shapeName(k)))])),
+                  child: Row(children: [Icon(_shapeIcon(k)), const SizedBox(width: 8), Flexible(child: Text(l.shapeKindName(k)))])),
           ],
         );
         final tools = <Widget>[
-          tool(SketchTool.pen, Icons.edit, 'Pen', 'P'),
-          tool(SketchTool.eraser, Icons.auto_fix_normal, 'Stroke eraser', 'E'),
-          tool(SketchTool.select, Icons.near_me_outlined, 'Select and transform', 'V'),
+          tool(SketchTool.pen, Icons.edit, SketchShortcut.pen),
+          tool(SketchTool.eraser, Icons.auto_fix_normal, SketchShortcut.eraser),
+          tool(SketchTool.select, Icons.near_me_outlined, SketchShortcut.select),
           shapeTool,
-          tool(SketchTool.text, Icons.text_fields, 'Text', 'T'),
-          tool(SketchTool.sticky, Icons.sticky_note_2_outlined, 'Sticky note', 'N'),
-          tool(SketchTool.pan, Icons.pan_tool_outlined, 'Pan', 'H'),
-          tool(SketchTool.frame, Icons.crop_din, 'Frame', 'F'),
-          tool(SketchTool.connector, Icons.polyline_outlined, 'Connector', 'C'),
+          tool(SketchTool.text, Icons.text_fields, SketchShortcut.text),
+          tool(SketchTool.sticky, Icons.sticky_note_2_outlined, SketchShortcut.sticky),
+          tool(SketchTool.pan, Icons.pan_tool_outlined, SketchShortcut.pan),
+          tool(SketchTool.frame, Icons.crop_din, SketchShortcut.frame),
+          tool(SketchTool.connector, Icons.polyline_outlined, SketchShortcut.connector),
         ];
         final items = <Widget>[
           IconButton(
             key: const ValueKey('mode'),
-            tooltip: whiteboard ? 'Whiteboard mode (switch to Sketch)' : 'Sketch mode (switch to Whiteboard)',
+            tooltip: whiteboard ? l.modeWhiteboardTooltip : l.modeSketchTooltip,
             icon: Icon(whiteboard ? Icons.dashboard_outlined : Icons.gesture),
             onPressed: () => c.mode = whiteboard ? EditorMode.sketch : EditorMode.whiteboard,
           ),
           const _Gap(),
           // Whiteboard puts select, shapes, text and notes first; the data and tools are the same.
           if (whiteboard) ...[tools[2], tools[3], tools[8], tools[4], tools[5], tools[7], tools[0], tools[1], tools[6]] else ...tools,
-          if (onInsertImage != null) IconButton(key: const ValueKey('insert-image'), tooltip: 'Insert image', icon: const Icon(Icons.add_photo_alternate_outlined), onPressed: onInsertImage),
+          if (onInsertImage != null)
+            IconButton(
+                key: const ValueKey('insert-image'), tooltip: l.insertImage, icon: const Icon(Icons.add_photo_alternate_outlined), onPressed: onInsertImage),
           PopupMenuButton<String>(
             key: const ValueKey('frame-menu'),
-            tooltip: 'Frames',
+            tooltip: l.framesMenu,
             icon: const Icon(Icons.view_quilt_outlined),
             onSelected: (v) => switch (v) {
               'frame' => c.frameSelection(),
@@ -95,67 +100,74 @@ class SketchToolbar extends StatelessWidget {
               _ => null,
             },
             itemBuilder: (_) => [
-              PopupMenuItem(key: const ValueKey('frame-selection'), value: 'frame', enabled: c.canFrameSelection, child: const Text('Frame selection')),
-              PopupMenuItem(key: const ValueKey('frame-add'), value: 'add', enabled: hasSel, child: const Text('Add to the selected frame')),
-              PopupMenuItem(key: const ValueKey('frame-remove'), value: 'remove', enabled: hasSel, child: const Text('Remove from frame')),
-              PopupMenuItem(key: const ValueKey('frame-delete-contents'), value: 'delete', enabled: hasSel, child: const Text('Delete frame with contents')),
+              PopupMenuItem(key: const ValueKey('frame-selection'), value: 'frame', enabled: c.canFrameSelection, child: Text(l.frameSelection)),
+              PopupMenuItem(key: const ValueKey('frame-add'), value: 'add', enabled: hasSel, child: Text(l.addToSelectedFrame)),
+              PopupMenuItem(key: const ValueKey('frame-remove'), value: 'remove', enabled: hasSel, child: Text(l.removeFromFrame)),
+              PopupMenuItem(key: const ValueKey('frame-delete-contents'), value: 'delete', enabled: hasSel, child: Text(l.deleteFrameWithContents)),
             ],
           ),
           PopupMenuButton<ShapeFill>(
             key: const ValueKey('shape-fill'),
-            tooltip: 'Shape fill: ${sh.fill.name}',
+            tooltip: l.shapeFillTooltip(l.shapeFillName(sh.fill)),
             initialValue: sh.fill,
             icon: Icon(
                 switch (sh.fill) { ShapeFill.none => Icons.format_color_reset, ShapeFill.light => Icons.opacity, ShapeFill.solid => Icons.format_color_fill }),
             onSelected: (f) => c.shape = sh.copyWith(fill: f),
-            itemBuilder: (_) => [for (final f in ShapeFill.values) PopupMenuItem(key: ValueKey('fill-${f.name}'), value: f, child: Text(f.name))],
+            itemBuilder: (_) => [for (final f in ShapeFill.values) PopupMenuItem(key: ValueKey('fill-${f.name}'), value: f, child: Text(l.shapeFillName(f)))],
           ),
           if (sh.kind == se.ShapeKind.polygon)
             PopupMenuButton<int>(
               key: const ValueKey('polygon-sides'),
-              tooltip: 'Polygon sides: ${sh.polygonSides}',
+              tooltip: l.polygonSidesTooltip(sh.polygonSides),
               initialValue: sh.polygonSides,
               icon: Text('${sh.polygonSides}'),
               onSelected: (n) => c.shape = sh.copyWith(polygonSides: n),
-              itemBuilder: (_) => [for (var n = 3; n <= 12; n++) PopupMenuItem(key: ValueKey('sides-$n'), value: n, child: Text('$n sides'))],
+              itemBuilder: (_) => [for (var n = 3; n <= 12; n++) PopupMenuItem(key: ValueKey('sides-$n'), value: n, child: Text(l.polygonSidesOption(n)))],
             ),
           if (connStyle != null) ...[
             const _Gap(),
             PopupMenuButton<se.ConnectorRouting>(
               key: const ValueKey('connector-routing'),
-              tooltip: 'Routing: ${connStyle.routing.name}',
+              tooltip: l.routingTooltip(l.routingName(connStyle.routing)),
               initialValue: connStyle.routing,
               icon: Icon(connStyle.routing == se.ConnectorRouting.straight ? Icons.north_east : Icons.turn_right),
               onSelected: (r) => c.setConnectorStyle(routing: r),
-              itemBuilder: (_) => [for (final r in se.ConnectorRouting.values) PopupMenuItem(key: ValueKey('routing-${r.name}'), value: r, child: Text(r.name))],
+              itemBuilder: (_) =>
+                  [for (final r in se.ConnectorRouting.values) PopupMenuItem(key: ValueKey('routing-${r.name}'), value: r, child: Text(l.routingName(r)))],
             ),
             for (final start in [true, false])
               PopupMenuButton<se.ArrowHead>(
                 key: ValueKey(start ? 'connector-start-arrow' : 'connector-end-arrow'),
-                tooltip: '${start ? 'Start' : 'End'}: ${(start ? connStyle.startArrow : connStyle.endArrow).name}',
+                tooltip: l.arrowHeadTooltip(start: start, headName: l.arrowHeadName(start ? connStyle.startArrow : connStyle.endArrow)),
                 initialValue: start ? connStyle.startArrow : connStyle.endArrow,
                 icon: Icon(_arrowIcon(start ? connStyle.startArrow : connStyle.endArrow, start: start)),
                 onSelected: (h) => start ? c.setConnectorStyle(startArrow: h) : c.setConnectorStyle(endArrow: h),
                 itemBuilder: (_) => [
-                  for (final h in se.ArrowHead.values) PopupMenuItem(key: ValueKey('${start ? 'start' : 'end'}-arrow-${h.name}'), value: h, child: Text(h.name))
+                  for (final h in se.ArrowHead.values)
+                    PopupMenuItem(key: ValueKey('${start ? 'start' : 'end'}-arrow-${h.name}'), value: h, child: Text(l.arrowHeadName(h)))
                 ],
               ),
             PopupMenuButton<se.LineDash>(
               key: const ValueKey('connector-dash'),
-              tooltip: 'Line: ${connStyle.dash.name}',
+              tooltip: l.lineDashTooltip(l.lineDashName(connStyle.dash)),
               initialValue: connStyle.dash,
-              icon: Icon(switch (connStyle.dash) { se.LineDash.solid => Icons.horizontal_rule, se.LineDash.dashed => Icons.more_horiz, se.LineDash.dotted => Icons.more_horiz }),
+              icon: Icon(switch (connStyle.dash) {
+                se.LineDash.solid => Icons.horizontal_rule,
+                se.LineDash.dashed => Icons.more_horiz,
+                se.LineDash.dotted => Icons.more_horiz
+              }),
               onSelected: (d) => c.setConnectorStyle(dash: d),
-              itemBuilder: (_) => [for (final d in se.LineDash.values) PopupMenuItem(key: ValueKey('dash-${d.name}'), value: d, child: Text(d.name))],
+              itemBuilder: (_) =>
+                  [for (final d in se.LineDash.values) PopupMenuItem(key: ValueKey('dash-${d.name}'), value: d, child: Text(l.lineDashName(d)))],
             ),
             if (c.selectedConnectorStyle != null)
-              IconButton(key: const ValueKey('clear-waypoints'), tooltip: 'Remove waypoints', icon: const Icon(Icons.linear_scale), onPressed: c.clearWaypoints),
+              IconButton(key: const ValueKey('clear-waypoints'), tooltip: l.removeWaypoints, icon: const Icon(Icons.linear_scale), onPressed: c.clearWaypoints),
           ],
           if (showText) ...[
             const _Gap(),
             PopupMenuButton<double>(
               key: const ValueKey('text-size'),
-              tooltip: 'Font size: ${_fmt(fontSize)}',
+              tooltip: l.fontSizeTooltip(_fmt(fontSize)),
               initialValue: fontSize,
               icon: Text(_fmt(fontSize), key: const ValueKey('text-size-label')),
               onSelected: (s) => c.setTextStyle(fontSize: s),
@@ -163,14 +175,14 @@ class SketchToolbar extends StatelessWidget {
             ),
             IconButton(
               key: const ValueKey('text-bold'),
-              tooltip: 'Bold (Ctrl+B)',
+              tooltip: tip(l.bold, SketchShortcut.bold),
               isSelected: fontWeight >= 600,
               icon: const Icon(Icons.format_bold),
               onPressed: () => c.setTextStyle(fontWeight: fontWeight >= 600 ? 400 : 700),
             ),
             PopupMenuButton<se.TextAlignment>(
               key: const ValueKey('text-align'),
-              tooltip: 'Alignment: ${align.name}',
+              tooltip: l.textAlignTooltip(l.textAlignName(align)),
               initialValue: align,
               icon: Icon(_alignIcon(align)),
               onSelected: (a) => c.setTextStyle(align: a),
@@ -179,12 +191,12 @@ class SketchToolbar extends StatelessWidget {
                   PopupMenuItem(
                       key: ValueKey('text-align-${a.name}'),
                       value: a,
-                      child: Row(children: [Icon(_alignIcon(a)), const SizedBox(width: 8), Flexible(child: Text(a.name))]))
+                      child: Row(children: [Icon(_alignIcon(a)), const SizedBox(width: 8), Flexible(child: Text(l.textAlignName(a)))]))
               ],
             ),
             PopupMenuButton<int>(
               key: const ValueKey('sticky-color'),
-              tooltip: 'Sticky note color',
+              tooltip: l.stickyNoteColor,
               icon: Icon(Icons.square_rounded, color: Color(c.textSettings.stickyColor)),
               onSelected: c.setStickyColor,
               itemBuilder: (_) => [
@@ -196,88 +208,99 @@ class SketchToolbar extends StatelessWidget {
           const _Gap(),
           PopupMenuButton<se.BrushType>(
             key: const ValueKey('brush-type'),
-            tooltip: 'Brush: ${b.type.name}',
+            tooltip: l.brushTooltip(l.brushTypeName(b.type)),
             initialValue: b.type,
             icon: Icon(_brushIcon(b.type)),
             onSelected: (v) => c.brush = b.copyWith(type: v),
             itemBuilder: (_) => [
               for (final t in se.BrushType.values)
-                PopupMenuItem(value: t, child: Row(children: [Icon(_brushIcon(t)), const SizedBox(width: 8), Flexible(child: Text(t.name))]))
+                PopupMenuItem(value: t, child: Row(children: [Icon(_brushIcon(t)), const SizedBox(width: 8), Flexible(child: Text(l.brushTypeName(t)))]))
             ],
           ),
           for (final col in palette)
-            InkWell(
-              key: ValueKey('color-${col.toRadixString(16)}'),
-              onTap: () {
-                c.brush = b.copyWith(color: col);
-                // Also the text color of the edited or selected text.
-                if (textStyle != null) c.setTextStyle(color: col);
-              },
-              child: Padding(
-                padding: const EdgeInsets.all(5),
-                child: Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    color: Color(col),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: b.color == col ? Theme.of(context).colorScheme.primary : Colors.black26, width: b.color == col ? 3 : 1),
+            Semantics(
+              button: true,
+              selected: b.color == col,
+              label: l.colorSwatchLabel(col, selected: b.color == col),
+              excludeSemantics: true,
+              child: InkWell(
+                key: ValueKey('color-${col.toRadixString(16)}'),
+                onTap: () {
+                  c.brush = b.copyWith(color: col);
+                  // Also the text color of the edited or selected text.
+                  if (textStyle != null) c.setTextStyle(color: col);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(5),
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: Color(col),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: b.color == col ? Theme.of(context).colorScheme.primary : Colors.black26, width: b.color == col ? 3 : 1),
+                    ),
                   ),
                 ),
               ),
             ),
           const _Gap(),
           _Labeled(
-            label: 'Width ${b.width.toStringAsFixed(1)}',
+            label: l.brushWidthLabel(b.width),
             child:
                 Slider(key: const ValueKey('brush-width'), min: 0.5, max: 40, value: b.width.clamp(0.5, 40), onChanged: (v) => c.brush = b.copyWith(width: v)),
           ),
           _Labeled(
-            label: 'Opacity ${(b.opacity * 100).round()} %',
+            label: l.brushOpacityLabel((b.opacity * 100).round()),
             child: Slider(key: const ValueKey('brush-opacity'), min: 0.05, max: 1, value: b.opacity, onChanged: (v) => c.brush = b.copyWith(opacity: v)),
           ),
           const _Gap(),
-          IconButton(key: const ValueKey('undo'), tooltip: 'Undo (Ctrl+Z)', icon: const Icon(Icons.undo), onPressed: c.canUndo ? c.undo : null),
-          IconButton(key: const ValueKey('redo'), tooltip: 'Redo (Ctrl+Y)', icon: const Icon(Icons.redo), onPressed: c.canRedo ? c.redo : null),
+          IconButton(
+              key: const ValueKey('undo'), tooltip: tip(l.undo, SketchShortcut.undo), icon: const Icon(Icons.undo), onPressed: c.canUndo ? c.undo : null),
+          IconButton(
+              key: const ValueKey('redo'), tooltip: tip(l.redo, SketchShortcut.redo), icon: const Icon(Icons.redo), onPressed: c.canRedo ? c.redo : null),
           IconButton(
               key: const ValueKey('delete'),
-              tooltip: 'Delete selection (Del)',
+              tooltip: tip(l.deleteSelection, SketchShortcut.delete),
               icon: const Icon(Icons.delete_outline),
               onPressed: c.selection.isEmpty ? null : c.deleteSelection),
           IconButton(
               key: const ValueKey('duplicate'),
-              tooltip: 'Duplicate (Ctrl+D)',
+              tooltip: tip(l.duplicate, SketchShortcut.duplicate),
               icon: const Icon(Icons.copy_all_outlined),
               onPressed: hasSel ? c.duplicateSelection : null),
           PopupMenuButton<se.ZOrder>(
             key: const ValueKey('z-order'),
-            tooltip: 'Arrange ([ ], Ctrl+[ ])',
+            tooltip: tip(l.arrange, SketchShortcut.arrange),
             enabled: hasSel,
             icon: const Icon(Icons.flip_to_front),
             onSelected: c.zOrder,
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: se.ZOrder.toFront, child: Text('Bring to front')),
-              PopupMenuItem(value: se.ZOrder.forward, child: Text('Bring forward')),
-              PopupMenuItem(value: se.ZOrder.backward, child: Text('Send backward')),
-              PopupMenuItem(value: se.ZOrder.toBack, child: Text('Send to back')),
+            itemBuilder: (_) => [
+              for (final z in const [se.ZOrder.toFront, se.ZOrder.forward, se.ZOrder.backward, se.ZOrder.toBack])
+                PopupMenuItem(key: ValueKey('z-${z.name}'), value: z, child: Text(l.zOrderName(z))),
             ],
           ),
           PopupMenuButton<Object>(
             key: const ValueKey('align'),
-            tooltip: 'Align and distribute',
+            tooltip: l.alignAndDistribute,
             enabled: c.selection.length > 1,
             icon: const Icon(Icons.align_horizontal_left),
             onSelected: (v) => v is se.AlignMode ? c.align(v) : c.distribute(horizontal: v == 'h'),
             itemBuilder: (_) => [
-              for (final m in se.AlignMode.values) PopupMenuItem<Object>(key: ValueKey('align-${m.name}'), value: m, child: Text('Align ${m.name}')),
+              for (final m in se.AlignMode.values) PopupMenuItem<Object>(key: ValueKey('align-${m.name}'), value: m, child: Text(l.alignModeName(m))),
               const PopupMenuDivider(),
-              const PopupMenuItem<Object>(key: ValueKey('distribute-h'), value: 'h', child: Text('Distribute horizontally')),
-              const PopupMenuItem<Object>(key: ValueKey('distribute-v'), value: 'v', child: Text('Distribute vertically')),
+              PopupMenuItem<Object>(key: const ValueKey('distribute-h'), value: 'h', child: Text(l.distributeHorizontally)),
+              PopupMenuItem<Object>(key: const ValueKey('distribute-v'), value: 'v', child: Text(l.distributeVertically)),
             ],
           ),
-          IconButton(key: const ValueKey('fit'), tooltip: 'Fit to content (1)', icon: const Icon(Icons.fit_screen), onPressed: c.fitToContent),
-          IconButton(key: const ValueKey('zoom-100'), tooltip: 'Zoom to 100 % (0)', icon: const Icon(Icons.crop_free), onPressed: c.resetZoom),
-          IconButton(key: const ValueKey('layers'), tooltip: 'Layers', icon: const Icon(Icons.layers_outlined), onPressed: () => showLayersSheet(context, c)),
+          IconButton(
+              key: const ValueKey('fit'),
+              tooltip: tip(l.fitToContent, SketchShortcut.fitToContent),
+              icon: const Icon(Icons.fit_screen),
+              onPressed: c.fitToContent),
+          IconButton(
+              key: const ValueKey('zoom-100'), tooltip: tip(l.zoom100, SketchShortcut.zoom100), icon: const Icon(Icons.crop_free), onPressed: c.resetZoom),
+          IconButton(key: const ValueKey('layers'), tooltip: l.layers, icon: const Icon(Icons.layers_outlined), onPressed: () => showLayersSheet(context, c)),
         ];
         return Material(
           elevation: 2,
@@ -300,17 +323,6 @@ class SketchToolbar extends StatelessWidget {
     se.ShapeKind.line,
     se.ShapeKind.arrow
   ];
-
-  static String _shapeName(se.ShapeKind k) => switch (k) {
-        se.ShapeKind.rectangle => 'Rectangle',
-        se.ShapeKind.roundedRectangle => 'Rounded rectangle',
-        se.ShapeKind.ellipse => 'Ellipse',
-        se.ShapeKind.triangle => 'Triangle',
-        se.ShapeKind.polygon => 'Polygon',
-        se.ShapeKind.line => 'Line',
-        se.ShapeKind.arrow => 'Arrow',
-        se.ShapeKind.freeform => 'Freeform',
-      };
 
   static IconData _shapeIcon(se.ShapeKind k) => switch (k) {
         se.ShapeKind.rectangle => Icons.crop_square,
@@ -356,8 +368,11 @@ class _Labeled extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
         width: 150,
-        child:
-            Column(mainAxisSize: MainAxisSize.min, children: [Text(label, style: Theme.of(context).textTheme.labelSmall), SizedBox(height: 30, child: child)]),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          // A long translation is cut with an ellipsis instead of overflowing; the full text is the slider's label.
+          Text(label, style: Theme.of(context).textTheme.labelSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+          SizedBox(height: 30, child: Semantics(label: label, child: child)),
+        ]),
       );
 }
 
@@ -366,32 +381,47 @@ Future<void> showLayersSheet(BuildContext context, SketchEditorController c) => 
       context: context,
       builder: (context) => ListenableBuilder(
         listenable: c,
-        builder: (context, _) => SafeArea(
-          child: ListView(shrinkWrap: true, children: [
-            ListTile(
-                title: const Text('Layers'),
-                trailing:
-                    TextButton.icon(key: const ValueKey('add-layer'), onPressed: c.addLayer, icon: const Icon(Icons.add), label: const Text('Add layer'))),
-            for (final l in c.scene.layers.reversed)
-              ListTile(
-                key: ValueKey('layer-${l.id}'),
-                selected: l.id == c.activeLayerId,
-                leading: Icon(l.id == c.activeLayerId ? Icons.radio_button_checked : Icons.radio_button_unchecked),
-                title: Text(l.name),
-                subtitle: Text('${l.elementIds.length} elements'),
-                onTap: () => c.activeLayerId = l.id,
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  IconButton(
-                      tooltip: l.visible ? 'Hide' : 'Show',
-                      icon: Icon(l.visible ? Icons.visibility : Icons.visibility_off),
-                      onPressed: () => c.setLayerVisible(l.id, !l.visible)),
-                  IconButton(
-                      tooltip: l.locked ? 'Unlock' : 'Lock',
-                      icon: Icon(l.locked ? Icons.lock : Icons.lock_open),
-                      onPressed: () => c.setLayerLocked(l.id, !l.locked)),
-                ]),
-              ),
-          ]),
-        ),
+        builder: (context, _) => _layersSheet(context, c),
       ),
     );
+
+Widget _layersSheet(BuildContext context, SketchEditorController c) {
+  final t = SketchLocalizations.of(context);
+  return SafeArea(
+    child: ListView(shrinkWrap: true, children: [
+      // A Row instead of ListTile.trailing: a long translation of the title or the button ellipsizes instead of overflowing.
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        child: Row(children: [
+          Expanded(child: Text(t.layersTitle, style: Theme.of(context).textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          Flexible(
+            child: TextButton.icon(
+                key: const ValueKey('add-layer'),
+                onPressed: c.addLayer,
+                icon: const Icon(Icons.add),
+                label: Text(t.addLayer, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          ),
+        ]),
+      ),
+      for (final l in c.scene.layers.reversed)
+        ListTile(
+          key: ValueKey('layer-${l.id}'),
+          selected: l.id == c.activeLayerId,
+          leading: Icon(l.id == c.activeLayerId ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+          title: Text(l.name),
+          subtitle: Text(t.layerElementCount(l.elementIds.length)),
+          onTap: () => c.activeLayerId = l.id,
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(
+                tooltip: l.visible ? t.hideLayer : t.showLayer,
+                icon: Icon(l.visible ? Icons.visibility : Icons.visibility_off),
+                onPressed: () => c.setLayerVisible(l.id, !l.visible)),
+            IconButton(
+                tooltip: l.locked ? t.unlockLayer : t.lockLayer,
+                icon: Icon(l.locked ? Icons.lock : Icons.lock_open),
+                onPressed: () => c.setLayerLocked(l.id, !l.locked)),
+          ]),
+        ),
+    ]),
+  );
+}

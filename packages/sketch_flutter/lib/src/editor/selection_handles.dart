@@ -197,7 +197,7 @@ class SelectionFrame {
       final e = endAt(curDoc, c);
       if (e == (i == 0 ? c.start : c.end)) return null;
       next = i == 0 ? c.copyWith(start: e) : c.copyWith(end: e);
-      if (next.endPoint(next.start) == next.endPoint(next.end) && next.waypoints.isEmpty) throw se.OperationRejected('the ends would coincide');
+      if (next.endPoint(next.start) == next.endPoint(next.end) && next.waypoints.isEmpty) throw se.OperationRejected('the ends would coincide', code: se.RejectionCode.endpointsCoincide);
     } else if (h.waypoint case final i?) {
       final (lx, ly) = inv.apply(curDoc.$1, curDoc.$2);
       final w = List.of(c.waypoints);
@@ -484,7 +484,7 @@ class SelectionFrame {
       if (box.height < 1e-9) (t, b) = (box.top, box.bottom);
       final target = se.Rect(l, t, r, b);
       if (target == box) return null;
-      if ((box.width > 0 && target.width <= 0) || (box.height > 0 && target.height <= 0)) throw se.OperationRejected('the box would flip');
+      if ((box.width > 0 && target.width <= 0) || (box.height > 0 && target.height <= 0)) throw se.OperationRejected('the box would flip', code: se.RejectionCode.wouldFlip);
       return se.Transforms.resizeLocal(scene, ids.single, target);
     }
     final w = box.width, hh = box.height;
@@ -493,7 +493,7 @@ class SelectionFrame {
     final py = h.hy > 0 ? box.top : (h.hy < 0 ? box.bottom : box.centerY);
     if (h.hx != 0 && w > 0) fx = (h.hx > 0 ? curDoc.$1 - box.left : box.right - curDoc.$1) / w;
     if (h.hy != 0 && hh > 0) fy = (h.hy > 0 ? curDoc.$2 - box.top : box.bottom - curDoc.$2) / hh;
-    if (!(fx > 0 && fy > 0)) throw se.OperationRejected('the box would flip');
+    if (!(fx > 0 && fy > 0)) throw se.OperationRejected('the box would flip', code: se.RejectionCode.wouldFlip);
     se.Operation uniform() {
       final s = h.isCorner ? math.max(fx, fy) : (h.hx != 0 ? fx : fy);
       return se.Transforms.scaleAbout(scene, ids, s, s, px, py);

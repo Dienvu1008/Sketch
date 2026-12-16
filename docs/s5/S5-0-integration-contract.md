@@ -167,6 +167,12 @@ None of these limits is validated on devices yet. They stay configurable where t
   - accessibility labels.
 - **English and the host:** the standalone example uses the English implementation. A host supplies its own adapter built from its own catalogs (LifeFlow: 14 languages). Sketch neither depends on the host nor duplicates its catalogs.
 - **Engine:** `sketch_engine` stays free of UI strings. Its domain and codec errors carry typed codes and structured details, and the UI layer turns them into text.
+- **Implemented in S5-1a:**
+  - `SketchLocalizations` (75 members) with `SketchLocalizationsEn` as the English implementation and the fallback when no delegate is installed. A host registers `SketchLocalizationsDelegate((locale) => MyAdapter(...))`. Extending `SketchLocalizationsEn` keeps English for any member the host has not translated yet.
+  - Typed codes: `RejectionCode` with `OperationRejected.details`, `ImportRefusal` with `AssetImport.details`, `AssetProblemCodes` on `StoredAsset` and `AssetProblem`, `Diagnostic.details` for the connector diagnostics, `EditorNotice(EditorNoticeCode, args)` for editor notices and `SketchRenderWarning` for render warnings. The English `message`/`reason` strings remain for logs only.
+  - `SketchCanvas` passes the current localization to the controller, which names new layers and frames and labels image placeholders in the current language. Names already stored in a document are content and are not translated.
+  - Tests (`packages/sketch_flutter/test/localization_test.dart`) cover the English fallback, partial adapters, a locale change, a source scan for literal user text, an adapter that marks every string, three-times-longer labels at 360 and 1400 px, plurals and parameters, notices and accessibility labels.
+- **Not yet localized:** the warnings returned by the engine's `exportSvg` are still English strings. S5-3 converts them to codes together with the other export work.
 
 ## 11. Host-side milestones (for reference)
 - **S5-1:** pin and integrate the packages.

@@ -5,6 +5,7 @@ import 'package:sketch_engine/sketch_engine.dart' as se;
 
 import '../pointer_adapter.dart';
 import '../scene_painter.dart';
+import '../l10n/sketch_localizations.dart';
 import 'editor_controller.dart';
 import 'text_edit_overlay.dart';
 
@@ -177,44 +178,51 @@ class _SketchCanvasState extends State<SketchCanvas> {
   @override
   Widget build(BuildContext context) {
     final pr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
-    return Focus(
-      focusNode: _focus,
-      autofocus: widget.autofocus,
-      onKeyEvent: _key,
-      child: LayoutBuilder(builder: (context, constraints) {
-        c.setViewport(constraints.biggest, pr);
-        return Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: _pointer,
-          onPointerMove: _pointer,
-          onPointerUp: _pointer,
-          onPointerCancel: _pointer,
-          onPointerSignal: _signal,
-          onPointerPanZoomUpdate: _panZoom,
-          child: ClipRect(
-            child: Stack(fit: StackFit.expand, children: [
-              RepaintBoundary(child: CustomPaint(painter: CommittedLayerPainter(c, background: widget.background))),
-              RepaintBoundary(child: CustomPaint(painter: OverlayPainter(c))),
-              RepaintBoundary(
-                child: ListenableBuilder(
-                  listenable: c,
-                  builder: (context, _) => CustomPaint(
-                    painter: LiveStrokePainter(
-                      samples: () => c.liveSamples,
-                      view: () => c.view,
-                      brush: () => c.brush.toBrush(c.liveStrokeScale),
-                      color: () => c.brush.color,
-                      opacity: c.brush.effectiveOpacity,
-                      repaint: c.liveTick,
+    final l = SketchLocalizations.of(context);
+    // Names the editor gives new content, and image placeholder labels, follow the locale of this widget tree.
+    c.localizations = l;
+    return Semantics(
+      label: l.canvasLabel,
+      container: true,
+      child: Focus(
+        focusNode: _focus,
+        autofocus: widget.autofocus,
+        onKeyEvent: _key,
+        child: LayoutBuilder(builder: (context, constraints) {
+          c.setViewport(constraints.biggest, pr);
+          return Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: _pointer,
+            onPointerMove: _pointer,
+            onPointerUp: _pointer,
+            onPointerCancel: _pointer,
+            onPointerSignal: _signal,
+            onPointerPanZoomUpdate: _panZoom,
+            child: ClipRect(
+              child: Stack(fit: StackFit.expand, children: [
+                RepaintBoundary(child: CustomPaint(painter: CommittedLayerPainter(c, background: widget.background))),
+                RepaintBoundary(child: CustomPaint(painter: OverlayPainter(c))),
+                RepaintBoundary(
+                  child: ListenableBuilder(
+                    listenable: c,
+                    builder: (context, _) => CustomPaint(
+                      painter: LiveStrokePainter(
+                        samples: () => c.liveSamples,
+                        view: () => c.view,
+                        brush: () => c.brush.toBrush(c.liveStrokeScale),
+                        color: () => c.brush.color,
+                        opacity: c.brush.effectiveOpacity,
+                        repaint: c.liveTick,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              TextEditOverlay(controller: c),
-            ]),
-          ),
-        );
-      }),
+                TextEditOverlay(controller: c),
+              ]),
+            ),
+          );
+        }),
+      ),
     );
   }
 }

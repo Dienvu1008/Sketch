@@ -82,7 +82,7 @@ void main() {
 
     testWidgets('missing images are reported, never silently dropped', (t) async {
       final r = await t.runAsync(() => renderSceneImage(mixed()));
-      expect(r!.warnings.any((w) => w.contains('missing-asset')), isTrue);
+      expect(r!.warnings.any((w) => w.code == SketchRenderWarningCode.imageUnavailable && w.assetId.contains('missing-asset')), isTrue);
     });
 
     testWidgets('export is independent of the interactive viewport (no widget tree is involved)', (t) async {

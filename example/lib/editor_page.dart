@@ -54,7 +54,7 @@ class _EditorPageState extends State<EditorPage> {
     if (notices.isNotEmpty && mounted) {
       final m = ScaffoldMessenger.of(context);
       for (final n in notices) {
-        m.showSnackBar(SnackBar(content: Text(n.message), backgroundColor: n.isError ? Colors.red.shade700 : null, duration: const Duration(seconds: 3)));
+        m.showSnackBar(SnackBar(content: Text(SketchLocalizations.of(context).notice(n)), backgroundColor: n.isError ? Colors.red.shade700 : null, duration: const Duration(seconds: 3)));
       }
     }
     if (mounted) setState(() {});
@@ -125,11 +125,14 @@ class _EditorPageState extends State<EditorPage> {
         if (!mounted) return false;
         final go = await showDialog<bool>(
           context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Some images cannot be shown'),
-            content: Text('${report.missing.length} missing and ${report.carriedDamaged.length} damaged image(s). They are saved as they are (references and damaged bytes are kept unchanged), so nothing is lost, but they will still show placeholders.'),
-            actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save anyway'))],
-          ),
+          builder: (ctx) {
+            final l = SketchLocalizations.of(ctx);
+            return AlertDialog(
+              title: Text(l.lossySaveTitle),
+              content: Text(l.lossySaveMessage(missing: report.missing.length, damaged: report.carriedDamaged.length)),
+              actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l.cancel)), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l.lossySaveConfirm))],
+            );
+          },
         );
         if (go != true) return false;
       }

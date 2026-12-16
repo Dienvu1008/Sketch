@@ -265,7 +265,9 @@ void main() {
     final k = se.ConnectorElement(id: 'k', start: const se.AttachedEnd('gone', 1, 0.5, 10, 20), end: const se.FreeEnd(100, 100));
     load([k]);
     final notes = c.takeNotices();
-    expect(notes.map((n) => n.message).join(' '), contains('drawn at their last known position and kept'));
+    expect(notes.map((n) => n.code), [EditorNoticeCode.connectorEndsDangling]);
+    expect(notes.single.args['count'], 1);
+    expect(notes.single.message, contains('last known position and kept'));
     expect(c.scene.element('k'), isNotNull);
   });
 }

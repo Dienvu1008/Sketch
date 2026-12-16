@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sketch_engine/sketch_engine.dart' as se;
 
 import '../text_layout.dart';
+import '../l10n/sketch_localizations.dart';
 import 'editor_controller.dart';
 
 /// The text field of an editing session, placed exactly over the edited element's text area: same box, padding,
@@ -82,18 +83,25 @@ class _TextEditOverlayState extends State<TextEditOverlay> {
             child: SizedBox(
               key: const ValueKey('sketch-text-field'),
               width: run.innerWidth,
-              child: TextField(
-                controller: _text,
-                focusNode: _focus,
-                maxLines: null,
-                keyboardType: TextInputType.multiline,
-                textAlign: sketchTextAlign(style.align),
-                style: sketchTextStyle(style, color: 0x00000000),
-                strutStyle: sketchStrutStyle(style),
-                cursorColor: widget.accent,
-                // The field is scaled with the view; keep the caret about 2 screen pixels wide.
-                cursorWidth: (2 / v.scale).clamp(0.25, 8).toDouble(),
-                decoration: const InputDecoration.collapsed(hintText: null),
+              // The visible text is drawn by the scene; this names the field for screen readers.
+              child: Semantics(
+                label: SketchLocalizations.of(context).textEditorLabel,
+                // Its own node: otherwise the label merges into the canvas label and the field is not reachable.
+                container: true,
+                textField: true,
+                child: TextField(
+                  controller: _text,
+                  focusNode: _focus,
+                  maxLines: null,
+                  keyboardType: TextInputType.multiline,
+                  textAlign: sketchTextAlign(style.align),
+                  style: sketchTextStyle(style, color: 0x00000000),
+                  strutStyle: sketchStrutStyle(style),
+                  cursorColor: widget.accent,
+                  // The field is scaled with the view; keep the caret about 2 screen pixels wide.
+                  cursorWidth: (2 / v.scale).clamp(0.25, 8).toDouble(),
+                  decoration: const InputDecoration.collapsed(hintText: null),
+                ),
               ),
             ),
           ),
