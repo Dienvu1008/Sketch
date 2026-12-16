@@ -6,26 +6,58 @@ import 'package:sketch_engine/sketch_engine.dart' as se;
 /// A handle under the pointer. [hx] and [hy] are -1, 0 or 1: the side of the box the handle sits on (0 = middle).
 /// A rotation handle has [isRotation] set and hx = hy = 0. An endpoint handle of a line or arrow has [endpoint] 0 (start)
 /// or 1 (end) and hx = hy = 0.
+///
+/// A connector also has waypoint handles ([waypoint] = index) and, on each segment between its ends and waypoints, an
+/// insert handle ([insertAt] = the index the new waypoint gets).
 class HandleHit {
-  const HandleHit(this.hx, this.hy, {this.isRotation = false}) : endpoint = null;
+  const HandleHit(this.hx, this.hy, {this.isRotation = false})
+      : endpoint = null,
+        waypoint = null,
+        insertAt = null;
   const HandleHit.endpoint(int this.endpoint)
       : hx = 0,
         hy = 0,
-        isRotation = false;
+        isRotation = false,
+        waypoint = null,
+        insertAt = null;
+  const HandleHit.waypoint(int this.waypoint)
+      : hx = 0,
+        hy = 0,
+        isRotation = false,
+        endpoint = null,
+        insertAt = null;
+  const HandleHit.insert(int this.insertAt)
+      : hx = 0,
+        hy = 0,
+        isRotation = false,
+        endpoint = null,
+        waypoint = null;
   final int hx, hy;
   final bool isRotation;
-  final int? endpoint;
+  final int? endpoint, waypoint, insertAt;
   bool get isCorner => hx != 0 && hy != 0;
   bool get isEndpoint => endpoint != null;
 
-  @override
-  bool operator ==(Object other) => other is HandleHit && other.hx == hx && other.hy == hy && other.isRotation == isRotation && other.endpoint == endpoint;
+  /// A connector handle other than an endpoint: a waypoint or an insert handle.
+  bool get isRouteHandle => waypoint != null || insertAt != null;
 
   @override
-  int get hashCode => Object.hash(hx, hy, isRotation, endpoint);
+  bool operator ==(Object other) =>
+      other is HandleHit && other.hx == hx && other.hy == hy && other.isRotation == isRotation && other.endpoint == endpoint && other.waypoint == waypoint && other.insertAt == insertAt;
 
   @override
-  String toString() => isRotation ? 'HandleHit(rotate)' : (isEndpoint ? 'HandleHit.endpoint($endpoint)' : 'HandleHit($hx, $hy)');
+  int get hashCode => Object.hash(hx, hy, isRotation, endpoint, waypoint, insertAt);
+
+  @override
+  String toString() => isRotation
+      ? 'HandleHit(rotate)'
+      : isEndpoint
+          ? 'HandleHit.endpoint($endpoint)'
+          : waypoint != null
+              ? 'HandleHit.waypoint($waypoint)'
+              : insertAt != null
+                  ? 'HandleHit.insert($insertAt)'
+                  : 'HandleHit($hx, $hy)';
 }
 
 /// Handle geometry of a selection, in document space.
@@ -38,7 +70,38 @@ class HandleHit {
 /// One straight line or arrow ([se.Transforms.hasEndpoints]): two endpoint handles instead of the box handles and no
 /// rotation handle. Each endpoint moves on its own ([endpointOp]); the body is still dragged as a whole.
 class SelectionFrame {
-  SelectionFrame._(this.ids, this.box, this.toDocument, {required this.oriented, this.rotatable = true, this.endpoints});
+  SelectionFrame._(this.ids, this.box, this.toDocument, {required this.oriented, this.rotatable = true, this.endpoints, this.connector});
+
+  /// The single selected connector, if that is the selection: endpoint, waypoint and insert handles ([connectorOp]).
+  final se.ConnectorElement? connector;
+
+  bool get isConnector => connector != null;
+
+  /// Document positions of the connector's waypoints.
+  late final List<(double, double)> waypointsDoc = () {
+    final c = connector;
+    if (c == null) return const <(double, double)>[];
+    final m = c.frame.toAffine();
+    return [for (var i = 0; i + 1 < c.waypoints.length; i += 2) m.apply(c.waypoints[i], c.waypoints[i + 1])];
+  }();
+
+  /// The points the route is controlled by: start, waypoints, end. Insert handle i sits between points i and i + 1.
+  List<(double, double)> get _controlPoints => [endpoints!.$1, ...waypointsDoc, endpoints!.$2];
+
+  (double, double) _insertPoint(int i) {
+    final p = _controlPoints;
+    return ((p[i].$1 + p[i + 1].$1) / 2, (p[i].$2 + p[i + 1].$2) / 2);
+  }
+
+  /// Insert handles shown at this view: on segments long enough on screen to keep them apart from the other handles.
+  List<int> insertHandles(se.ViewTransform v) {
+    if (!isConnector) return const [];
+    final p = _controlPoints;
+    return [
+      for (var i = 0; i + 1 < p.length; i++)
+        if (math.sqrt(_d2(p[i].$1, p[i].$2, p[i + 1].$1, p[i + 1].$2)) * v.scale >= 6 * handleSize) i
+    ];
+  }
 
   /// Mouse and pen hover: handles are this many screen pixels from their centre.
   static const double mouseRadius = 7;
@@ -75,6 +138,11 @@ class SelectionFrame {
     final rotatable = !ids.any((id) => scene.element(id) is se.FrameElement);
     if (ids.length == 1) {
       final e = scene.element(ids.single);
+      if (e is se.ConnectorElement) {
+        final b = se.geometryBox(e);
+        final ends = (e.endPoint(e.start), e.endPoint(e.end));
+        if (b != null && b.isFinite) return SelectionFrame._(ids, b, scene.documentAffine(e.id), oriented: true, rotatable: false, endpoints: ends, connector: e);
+      }
       if (se.Transforms.hasEndpoints(e)) {
         final b = se.geometryBox(e!);
         final ends = se.Transforms.endpoints(scene, e.id);
@@ -108,8 +176,38 @@ class SelectionFrame {
   (double, double) handlePoint(HandleHit h) {
     final ends = endpoints;
     if (h.endpoint case final i? when ends != null) return i == 0 ? ends.$1 : ends.$2;
+    if (h.waypoint case final i? when i < waypointsDoc.length) return waypointsDoc[i];
+    if (h.insertAt case final i? when isConnector) return _insertPoint(i);
     return pointAt(h.hx, h.hy);
   }
+
+  /// The connector edit for handle [h] at [curDoc]: an endpoint becomes [endAt] of the pointer (attached to an object
+  /// under it, or free), a waypoint moves, an insert handle adds a waypoint there. Null when nothing changes.
+  se.Operation? connectorOp(HandleHit h, (double, double) curDoc, se.ConnectorEnd Function((double, double) doc, se.ConnectorElement c) endAt) {
+    final c = connector;
+    if (c == null) return null;
+    final inv = c.frame.toAffine().invert();
+    if (inv == null) return null;
+    se.ConnectorElement? next;
+    if (h.endpoint case final i?) {
+      final e = endAt(curDoc, c);
+      if (e == (i == 0 ? c.start : c.end)) return null;
+      next = i == 0 ? c.copyWith(start: e) : c.copyWith(end: e);
+      if (next.endPoint(next.start) == next.endPoint(next.end) && next.waypoints.isEmpty) throw se.OperationRejected('the ends would coincide');
+    } else if (h.waypoint case final i?) {
+      final (lx, ly) = inv.apply(curDoc.$1, curDoc.$2);
+      final w = List.of(c.waypoints);
+      if (w[2 * i] == lx && w[2 * i + 1] == ly) return null;
+      w[2 * i] = lx;
+      w[2 * i + 1] = ly;
+      next = c.copyWith(waypoints: w);
+    } else if (h.insertAt case final i?) {
+      final (lx, ly) = inv.apply(curDoc.$1, curDoc.$2);
+      next = c.copyWith(waypoints: List.of(c.waypoints)..insertAll(2 * i, [lx, ly]));
+    }
+    return next == null ? null : se.ReplaceElement(next, opLabel: h.isEndpoint ? 'Move connector end' : 'Edit connector route');
+  }
+
   /// Moves endpoint handle [h] to [curDoc]; the other endpoint stays. With [snap] the line's angle is a multiple of
   /// 15 degrees about the fixed endpoint (the length follows the pointer's projection). Throws [se.OperationRejected]
   /// when both endpoints would coincide; null when nothing changes.
@@ -214,8 +312,29 @@ class SelectionFrame {
       final (ax, ay) = v.toScreen(ends.$1.$1, ends.$1.$2);
       final (bx, by) = v.toScreen(ends.$2.$1, ends.$2.$2);
       final da = _d2(ax, ay, sx, sy), db = _d2(bx, by, sx, sy);
-      if (da > r * r && db > r * r) return null;
-      return HandleHit.endpoint(db < da ? 1 : 0);
+      if (da <= r * r || db <= r * r) return HandleHit.endpoint(db < da ? 1 : 0);
+      // Then waypoints, then insert handles; the nearest of each kind.
+      HandleHit? best;
+      var bestD = r * r;
+      for (var i = 0; i < waypointsDoc.length; i++) {
+        final (px, py) = v.toScreen(waypointsDoc[i].$1, waypointsDoc[i].$2);
+        final d = _d2(px, py, sx, sy);
+        if (d <= bestD) {
+          best = HandleHit.waypoint(i);
+          bestD = d;
+        }
+      }
+      if (best != null) return best;
+      for (final i in insertHandles(v)) {
+        final q = _insertPoint(i);
+        final (px, py) = v.toScreen(q.$1, q.$2);
+        final d = _d2(px, py, sx, sy);
+        if (d <= bestD) {
+          best = HandleHit.insert(i);
+          bestD = d;
+        }
+      }
+      return best;
     }
     if (rotatable) {
       final (rx, ry) = rotationHandleScreen(v, viewport: viewport);
@@ -260,6 +379,30 @@ class SelectionFrame {
       }
 
       final a = at(ends.$1), b = at(ends.$2);
+      final c = connector;
+      if (c != null) {
+        final route = c.routeDocument;
+        canvas.drawPath(ui.Path()..addPolygon([for (final p in route) at(p)], false), line);
+        if (!showHandles) return;
+        final fill = ui.Paint()..color = const ui.Color(0xFFFFFFFF);
+        final solid = ui.Paint()..color = accent;
+        for (final i in insertHandles(v)) {
+          final q = at(_insertPoint(i));
+          canvas.drawCircle(q, 3, fill);
+          canvas.drawCircle(q, 3, line);
+        }
+        for (final w in waypointsDoc) {
+          final r = ui.Rect.fromCenter(center: at(w), width: handleSize, height: handleSize);
+          canvas.drawRect(r, fill);
+          canvas.drawRect(r, line);
+        }
+        // An attached end is drawn filled, a free one hollow.
+        for (final (p, e) in [(a, c.start), (b, c.end)]) {
+          canvas.drawCircle(p, handleSize / 2 + 1, e is se.AttachedEnd ? solid : fill);
+          canvas.drawCircle(p, handleSize / 2 + 1, line);
+        }
+        return;
+      }
       canvas.drawLine(a, b, line);
       if (!showHandles) return;
       final fill = ui.Paint()..color = const ui.Color(0xFFFFFFFF);

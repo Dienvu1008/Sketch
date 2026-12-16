@@ -1,0 +1,564 @@
+{
+  "environment": {
+    "when": "2026-12-16T13:55:58.570677",
+    "os": "windows",
+    "osVersion": "\"Windows 10 Pro\" 10.0 (Build 26300)",
+    "cpus": 12,
+    "buildMode": "profile",
+    "devicePixelRatio": 1.0,
+    "logicalSize": [
+      1264.0,
+      615.0
+    ],
+    "displayRefreshHz": 75.0,
+    "font": "packages/sketch_flutter/Noto Sans",
+    "cacheConfig": {
+      "minElements": 1500,
+      "maxBytes": 67108864,
+      "overscan": 0.5,
+      "maxLive": 400
+    },
+    "scene": "editorScene: 78 % strokes (30 % at half opacity), 8 % shapes, 6 % text boxes, 4 % sticky notes, 4 % images (4 shared 1024x768 PNGs, 30 % translucent), one frame per 250 elements with 10 members; one layer (overlapping, part translucent); plus connectors between neighbouring shapes, text, notes and images (2 % of n, straight, a quarter with end arrows, a quarter dashed), and a hub shape with five connectors",
+    "driver": "synthetic pointer events through GestureBinding into the real SketchCanvas; one move per frame"
+  },
+  "results": [
+    {
+      "scenario": "first capture n=2000",
+      "connectors": 40,
+      "msUntilSharp": 281.0,
+      "cacheMB": 11.9
+    },
+    {
+      "scenario": "pan n=2000",
+      "frames": 152,
+      "fps": 75.9,
+      "totalMs": {
+        "n": 151,
+        "avg": 1.97,
+        "p50": 1.8,
+        "p90": 2.77,
+        "p95": 2.98,
+        "p99": 3.19,
+        "max": 15.31
+      },
+      "rasterMs": {
+        "n": 151,
+        "avg": 0.75,
+        "p50": 0.7,
+        "p90": 0.79,
+        "p95": 0.93,
+        "p99": 1.44,
+        "max": 4.68
+      },
+      "buildMs": {
+        "n": 151,
+        "avg": 0.19,
+        "p50": 0.18,
+        "p90": 0.23,
+        "p95": 0.24,
+        "p99": 0.27,
+        "max": 0.3
+      },
+      "over13_5ms": 1,
+      "over33ms": 0,
+      "framesFromCache": 152,
+      "framesFromVector": 0,
+      "cacheCaptures": 0,
+      "cacheMB": 11.9,
+      "rssMB": 196.0,
+      "memAvailableMB": null
+    },
+    {
+      "scenario": "drag a shape with 5 connectors n=2000",
+      "frames": 151,
+      "fps": 74.6,
+      "totalMs": {
+        "n": 154,
+        "avg": 4.01,
+        "p50": 3.46,
+        "p90": 4.56,
+        "p95": 4.75,
+        "p99": 5.24,
+        "max": 45.5
+      },
+      "rasterMs": {
+        "n": 154,
+        "avg": 1.31,
+        "p50": 0.99,
+        "p90": 1.26,
+        "p95": 1.4,
+        "p99": 1.47,
+        "max": 43.2
+      },
+      "buildMs": {
+        "n": 154,
+        "avg": 1.47,
+        "p50": 1.48,
+        "p90": 1.61,
+        "p95": 1.73,
+        "p99": 2.13,
+        "max": 2.58
+      },
+      "over13_5ms": 2,
+      "over33ms": 1,
+      "framesFromCache": 151,
+      "framesFromVector": 0,
+      "cacheCaptures": 0,
+      "cacheMB": 23.7,
+      "rssMB": 186.0,
+      "memAvailableMB": null,
+      "moved": true,
+      "attachedConnectors": 5,
+      "liveElements": 6,
+      "zSpanOfShapeAndConnectors": 117,
+      "maxLive": 400,
+      "msUntilFirstCachedFrame": 27.0,
+      "framesBeforeFirstCachedFrame": 1,
+      "msUntilSharpAfterCommit": 12.0
+    },
+    {
+      "scenario": "resize a shape with 5 connectors n=2000",
+      "frames": 151,
+      "fps": 74.6,
+      "totalMs": {
+        "n": 151,
+        "avg": 4.42,
+        "p50": 3.9,
+        "p90": 4.83,
+        "p95": 5.05,
+        "p99": 24.48,
+        "max": 48.11
+      },
+      "rasterMs": {
+        "n": 151,
+        "avg": 1.24,
+        "p50": 1.05,
+        "p90": 1.28,
+        "p95": 1.43,
+        "p99": 1.97,
+        "max": 21.01
+      },
+      "buildMs": {
+        "n": 151,
+        "avg": 1.8,
+        "p50": 1.7,
+        "p90": 2.08,
+        "p95": 2.29,
+        "p99": 3.04,
+        "max": 4.95
+      },
+      "over13_5ms": 2,
+      "over33ms": 1,
+      "framesFromCache": 152,
+      "framesFromVector": 0,
+      "cacheCaptures": 0,
+      "cacheMB": 23.7,
+      "rssMB": 184.0,
+      "memAvailableMB": null,
+      "liveElements": 6,
+      "zSpanOfShapeAndConnectors": 117,
+      "maxLive": 400
+    },
+    {
+      "scenario": "drag a connector end n=2000",
+      "frames": 154,
+      "fps": 76.2,
+      "totalMs": {
+        "n": 154,
+        "avg": 3.48,
+        "p50": 3.43,
+        "p90": 4.34,
+        "p95": 4.43,
+        "p99": 4.75,
+        "max": 5.8
+      },
+      "rasterMs": {
+        "n": 154,
+        "avg": 0.77,
+        "p50": 0.74,
+        "p90": 0.84,
+        "p95": 0.96,
+        "p99": 1.09,
+        "max": 1.32
+      },
+      "buildMs": {
+        "n": 154,
+        "avg": 1.71,
+        "p50": 1.6,
+        "p90": 2.19,
+        "p95": 2.36,
+        "p99": 2.52,
+        "max": 2.93
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 155,
+      "framesFromVector": 0,
+      "cacheCaptures": 0,
+      "cacheMB": 23.7,
+      "rssMB": 179.0,
+      "memAvailableMB": null,
+      "endOnScreen": true,
+      "handleHit": true,
+      "changed": true
+    },
+    {
+      "scenario": "drag a new waypoint n=2000",
+      "frames": 153,
+      "fps": 75.6,
+      "totalMs": {
+        "n": 151,
+        "avg": 3.4,
+        "p50": 3.3,
+        "p90": 4.23,
+        "p95": 4.35,
+        "p99": 4.74,
+        "max": 5.06
+      },
+      "rasterMs": {
+        "n": 151,
+        "avg": 0.77,
+        "p50": 0.76,
+        "p90": 0.83,
+        "p95": 0.87,
+        "p99": 0.96,
+        "max": 1.14
+      },
+      "buildMs": {
+        "n": 151,
+        "avg": 1.69,
+        "p50": 1.6,
+        "p90": 1.95,
+        "p95": 2.11,
+        "p99": 2.62,
+        "max": 2.69
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 154,
+      "framesFromVector": 0,
+      "cacheCaptures": 0,
+      "cacheMB": 23.7,
+      "rssMB": 170.0,
+      "memAvailableMB": null,
+      "changed": true,
+      "waypoints": 1
+    },
+    {
+      "scenario": "draw a connector with the tool n=2000",
+      "frames": 156,
+      "fps": 77.0,
+      "totalMs": {
+        "n": 156,
+        "avg": 2.06,
+        "p50": 1.92,
+        "p90": 2.91,
+        "p95": 3.17,
+        "p99": 4.47,
+        "max": 4.78
+      },
+      "rasterMs": {
+        "n": 156,
+        "avg": 0.75,
+        "p50": 0.73,
+        "p90": 0.84,
+        "p95": 0.96,
+        "p99": 1.1,
+        "max": 1.21
+      },
+      "buildMs": {
+        "n": 156,
+        "avg": 0.31,
+        "p50": 0.2,
+        "p90": 0.75,
+        "p95": 1.1,
+        "p99": 1.81,
+        "max": 2.62
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 0,
+      "framesFromVector": 1,
+      "cacheCaptures": 0,
+      "cacheMB": 23.7,
+      "rssMB": 173.0,
+      "memAvailableMB": null,
+      "created": 1
+    },
+    {
+      "scenario": "memory n=2000",
+      "rssMBDeltaSinceLoad": 46.0,
+      "cacheMB": 23.7,
+      "totalCaptures": 4
+    },
+    {
+      "scenario": "first capture n=10000",
+      "connectors": 200,
+      "msUntilSharp": 584.0,
+      "cacheMB": 11.9
+    },
+    {
+      "scenario": "pan n=10000",
+      "frames": 155,
+      "fps": 77.4,
+      "totalMs": {
+        "n": 155,
+        "avg": 1.96,
+        "p50": 1.86,
+        "p90": 2.77,
+        "p95": 2.91,
+        "p99": 3.13,
+        "max": 6.85
+      },
+      "rasterMs": {
+        "n": 155,
+        "avg": 0.76,
+        "p50": 0.71,
+        "p90": 0.93,
+        "p95": 0.98,
+        "p99": 1.1,
+        "max": 1.39
+      },
+      "buildMs": {
+        "n": 155,
+        "avg": 0.21,
+        "p50": 0.19,
+        "p90": 0.23,
+        "p95": 0.26,
+        "p99": 0.49,
+        "max": 1.19
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 155,
+      "framesFromVector": 0,
+      "cacheCaptures": 0,
+      "cacheMB": 11.9,
+      "rssMB": 420.0,
+      "memAvailableMB": null
+    },
+    {
+      "scenario": "drag a shape with 5 connectors n=10000",
+      "frames": 150,
+      "fps": 74.3,
+      "totalMs": {
+        "n": 145,
+        "avg": 13.35,
+        "p50": 13.23,
+        "p90": 14.38,
+        "p95": 15.04,
+        "p99": 16.75,
+        "max": 17.36
+      },
+      "rasterMs": {
+        "n": 145,
+        "avg": 6.01,
+        "p50": 5.93,
+        "p90": 6.34,
+        "p95": 6.83,
+        "p99": 8.76,
+        "max": 9.69
+      },
+      "buildMs": {
+        "n": 145,
+        "avg": 6.29,
+        "p50": 6.2,
+        "p90": 6.68,
+        "p95": 6.81,
+        "p99": 7.71,
+        "max": 8.86
+      },
+      "over13_5ms": 57,
+      "over33ms": 0,
+      "framesFromCache": 0,
+      "framesFromVector": 150,
+      "cacheCaptures": 0,
+      "cacheMB": 11.9,
+      "rssMB": 274.0,
+      "memAvailableMB": null,
+      "moved": true,
+      "attachedConnectors": 5,
+      "liveElements": 6,
+      "zSpanOfShapeAndConnectors": 1419,
+      "maxLive": 400,
+      "msUntilFirstCachedFrame": null,
+      "framesBeforeFirstCachedFrame": null,
+      "msUntilSharpAfterCommit": null
+    },
+    {
+      "scenario": "resize a shape with 5 connectors n=10000",
+      "frames": 134,
+      "fps": 66.5,
+      "totalMs": {
+        "n": 130,
+        "avg": 16.5,
+        "p50": 16.34,
+        "p90": 19.03,
+        "p95": 20.3,
+        "p99": 21.91,
+        "max": 23.58
+      },
+      "rasterMs": {
+        "n": 130,
+        "avg": 6.46,
+        "p50": 6.27,
+        "p90": 7.25,
+        "p95": 7.95,
+        "p99": 9.62,
+        "max": 10.0
+      },
+      "buildMs": {
+        "n": 130,
+        "avg": 9.05,
+        "p50": 8.89,
+        "p90": 11.53,
+        "p95": 12.41,
+        "p99": 13.91,
+        "max": 15.58
+      },
+      "over13_5ms": 124,
+      "over33ms": 0,
+      "framesFromCache": 0,
+      "framesFromVector": 135,
+      "cacheCaptures": 0,
+      "cacheMB": 11.9,
+      "rssMB": 279.0,
+      "memAvailableMB": null,
+      "liveElements": 6,
+      "zSpanOfShapeAndConnectors": 1419,
+      "maxLive": 400
+    },
+    {
+      "scenario": "drag a connector end n=10000",
+      "frames": 150,
+      "fps": 74.5,
+      "totalMs": {
+        "n": 151,
+        "avg": 5.31,
+        "p50": 5.22,
+        "p90": 6.38,
+        "p95": 6.59,
+        "p99": 8.02,
+        "max": 8.14
+      },
+      "rasterMs": {
+        "n": 151,
+        "avg": 0.84,
+        "p50": 0.8,
+        "p90": 0.98,
+        "p95": 1.06,
+        "p99": 1.35,
+        "max": 1.35
+      },
+      "buildMs": {
+        "n": 151,
+        "avg": 3.46,
+        "p50": 3.31,
+        "p90": 4.16,
+        "p95": 4.67,
+        "p99": 5.86,
+        "max": 6.81
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 151,
+      "framesFromVector": 0,
+      "cacheCaptures": 0,
+      "cacheMB": 23.7,
+      "rssMB": 282.0,
+      "memAvailableMB": null,
+      "endOnScreen": true,
+      "handleHit": true,
+      "changed": true
+    },
+    {
+      "scenario": "drag a new waypoint n=10000",
+      "frames": 151,
+      "fps": 74.5,
+      "totalMs": {
+        "n": 150,
+        "avg": 5.49,
+        "p50": 5.35,
+        "p90": 6.48,
+        "p95": 6.94,
+        "p99": 9.79,
+        "max": 10.04
+      },
+      "rasterMs": {
+        "n": 150,
+        "avg": 0.87,
+        "p50": 0.83,
+        "p90": 1.03,
+        "p95": 1.13,
+        "p99": 1.33,
+        "max": 1.38
+      },
+      "buildMs": {
+        "n": 150,
+        "avg": 3.58,
+        "p50": 3.33,
+        "p90": 4.31,
+        "p95": 5.32,
+        "p99": 6.51,
+        "max": 8.12
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 152,
+      "framesFromVector": 0,
+      "cacheCaptures": 0,
+      "cacheMB": 23.7,
+      "rssMB": 283.0,
+      "memAvailableMB": null,
+      "changed": true,
+      "waypoints": 1
+    },
+    {
+      "scenario": "draw a connector with the tool n=10000",
+      "frames": 153,
+      "fps": 75.5,
+      "totalMs": {
+        "n": 152,
+        "avg": 2.12,
+        "p50": 2.02,
+        "p90": 2.97,
+        "p95": 3.14,
+        "p99": 3.92,
+        "max": 6.2
+      },
+      "rasterMs": {
+        "n": 152,
+        "avg": 0.77,
+        "p50": 0.75,
+        "p90": 0.83,
+        "p95": 0.87,
+        "p99": 1.0,
+        "max": 1.4
+      },
+      "buildMs": {
+        "n": 152,
+        "avg": 0.33,
+        "p50": 0.2,
+        "p90": 0.79,
+        "p95": 0.87,
+        "p99": 2.56,
+        "max": 4.8
+      },
+      "over13_5ms": 0,
+      "over33ms": 0,
+      "framesFromCache": 0,
+      "framesFromVector": 1,
+      "cacheCaptures": 0,
+      "cacheMB": 23.7,
+      "rssMB": 287.0,
+      "memAvailableMB": null,
+      "created": 1
+    },
+    {
+      "scenario": "memory n=10000",
+      "rssMBDeltaSinceLoad": 96.0,
+      "cacheMB": 23.7,
+      "totalCaptures": 7
+    }
+  ]
+}

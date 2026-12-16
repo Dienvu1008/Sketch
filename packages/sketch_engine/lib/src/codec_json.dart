@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'brush.dart';
 import 'assets.dart';
+import 'connectors.dart';
 import 'document.dart';
 import 'geometry.dart';
 import 'model.dart';
@@ -316,6 +317,26 @@ Map<String, Object?> _elementJson(Element e, InkSink ink, _StyleTable styles) {
       m['members'] = e.memberIds;
     case GroupElement():
       m['children'] = e.childIds;
+    case ConnectorElement():
+      Map<String, Object?> end(ConnectorEnd x) => switch (x) {
+            FreeEnd() => {'point': [x.x, x.y]},
+            AttachedEnd() => {'element': x.elementId, 'anchor': [x.u, x.v], 'at': [x.atX, x.atY]},
+          };
+      m['start'] = end(e.start);
+      m['end'] = end(e.end);
+      m['routing'] = e.routing.name;
+      m['waypoints'] = e.waypoints;
+      // A preserved unknown value is only present while the property still has its default (see copyWith).
+      m['startArrow'] = e.preserved['startArrow'] ?? e.startArrow.name;
+      m['endArrow'] = e.preserved['endArrow'] ?? e.endArrow.name;
+      m['stroke'] = e.stroke;
+      m['strokeWidth'] = e.strokeWidth;
+      m['dash'] = e.preserved['dash'] ?? e.dash.name;
+      m['opacity'] = e.opacity;
+      final l = e.label;
+      if (l != null) {
+        m['label'] = {'text': l.text, 't': l.t, 'fontSize': l.fontSize, 'color': l.color, for (final x in l.extra.entries) x.key: x.value};
+      }
   }
   for (final x in e.extra.entries) {
     m.putIfAbsent(x.key, () => x.value);
@@ -531,7 +552,8 @@ SketchDocument documentFromJson(Map<String, Object?> root,
   final extra = r.rest();
   if (problems.any((p) => p.isError)) throw SketchFormatException(problems);
 
-  final scene = Scene(layers: layers, elements: elements);
+  // Attached connector ends are re-resolved from the current geometry; the stored positions are only a fallback.
+  final scene = Connectors.resolveAll(Scene(layers: layers, elements: elements));
   final diags = validateScene(scene, limits: limits);
   if (diags.any((d) => d.isError)) throw SketchFormatException(diags);
   return SketchDocument(id: id, title: title, description: description, createdAt: created, updatedAt: updated, settings: settings, scene: scene, metadata: metadata, extra: extra, assets: assets);
@@ -800,6 +822,8 @@ Element? _elementFromJson(Map<String, Object?> m, String path, List<Diagnostic> 
         }
       }
       result = GroupElement(id: id, childIds: ids, frame: frame, locked: locked, name: name, refs: refs);
+    case 'connector':
+      result = _connectorFromJson(r, path, problems, id: id, frame: frame, locked: locked, name: name, refs: refs);
     default:
       problems.add(Diagnostic(Severity.error, '$path.type', 'unknown-type', 'unknown element type "$type"'));
       return null;
@@ -815,5 +839,104 @@ Element? _elementFromJson(Map<String, Object?> m, String path, List<Diagnostic> 
     ImageElement() => result.copyWith(extra: extra),
     FrameElement() => result.copyWith(extra: extra),
     GroupElement() => GroupElement(id: result.id, childIds: result.childIds, frame: result.frame, locked: result.locked, name: result.name, refs: result.refs, extra: extra),
+    ConnectorElement() => result.copyWith(extra: extra),
   };
+}
+
+/// Reads a connector (ADR-0015). Unknown-value policy:
+/// - Presentation values (arrowheads, dash) this build does not know: the documented default is used, and the original
+///   value is kept in [ConnectorElement.preserved] for saving; [Connectors.diagnostics] reports it as a warning.
+/// - Structure and meaning (routing, the form of an end, an anchor): never substituted. An unknown routing or an end
+///   with members this build does not know is an error, so the document is refused rather than saved back changed.
+ConnectorElement _connectorFromJson(_R r, String path, List<Diagnostic> problems,
+    {required String id, required Frame frame, required bool locked, required String? name, required List<ResourceRef> refs}) {
+  (double, double)? pair(_R er, String k) {
+    final l = er.list(k);
+    if (l.length == 2 && l.every((v) => v is num && v.toDouble().isFinite)) return ((l[0]! as num).toDouble(), (l[1]! as num).toDouble());
+    problems.add(Diagnostic(Severity.error, '${er.path}.$k', 'wrong-shape', '$k is [x, y] with finite numbers'));
+    return null;
+  }
+
+  ConnectorEnd end(String k) {
+    final o = r.obj(k, required: true);
+    if (o == null) return const FreeEnd(0, 0);
+    final er = _R(o, '$path.$k', problems);
+    ConnectorEnd result = const FreeEnd(0, 0);
+    if (o.containsKey('element')) {
+      final target = er.str('element');
+      final a = pair(er, 'anchor') ?? (0.5, 0.0);
+      final at = pair(er, 'at') ?? (0.0, 0.0);
+      result = AttachedEnd(target, a.$1, a.$2, at.$1, at.$2);
+    } else if (o.containsKey('point')) {
+      final p = pair(er, 'point') ?? (0.0, 0.0);
+      result = FreeEnd(p.$1, p.$2);
+    } else {
+      problems.add(Diagnostic(Severity.error, '$path.$k', 'unsupported-endpoint', 'an end is {element, anchor, at} or {point}; this form is not supported by this version'));
+      return result;
+    }
+    final unknown = er.rest();
+    if (unknown.isNotEmpty) {
+      problems.add(Diagnostic(Severity.error, '$path.$k', 'unsupported-endpoint', 'the end has members this version does not support (${unknown.keys.join(', ')}); it is not loaded rather than saved back without them'));
+    }
+    return result;
+  }
+
+  final start = end('start'), finish = end('end');
+  final rv = r.raw('routing');
+  var routing = ConnectorRouting.straight;
+  if (rv != null) {
+    final known = ConnectorRouting.values.where((x) => x.name == rv);
+    if (known.isNotEmpty) {
+      routing = known.first;
+    } else {
+      problems.add(Diagnostic(Severity.error, '$path.routing', 'unsupported-routing', 'routing "$rv" is not supported by this version'));
+    }
+  }
+  final wps = <double>[];
+  for (final (i, v) in r.list('waypoints', required: false).indexed) {
+    if (v is num && v.toDouble().isFinite) {
+      wps.add(v.toDouble());
+    } else {
+      problems.add(Diagnostic(Severity.error, '$path.waypoints[$i]', 'bad-number', 'expected a finite number'));
+    }
+  }
+  final preserved = <String, Object?>{};
+  T presentation<T extends Enum>(String k, List<T> values, T def) {
+    final v = r.raw(k);
+    if (v == null) return def;
+    for (final x in values) {
+      if (x.name == v) return x;
+    }
+    preserved[k] = v;
+    return def;
+  }
+
+  final startArrow = presentation('startArrow', ArrowHead.values, ArrowHead.none);
+  final endArrow = presentation('endArrow', ArrowHead.values, ArrowHead.none);
+  final dash = presentation('dash', LineDash.values, LineDash.solid);
+  ConnectorLabel? label;
+  final lo = r.obj('label');
+  if (lo != null) {
+    final lr = _R(lo, '$path.label', problems);
+    label = ConnectorLabel(text: lr.str('text'), t: lr.dbl('t', def: 0.5), fontSize: lr.dbl('fontSize', def: 14), color: lr.integer('color', def: 0xFF1B1B1B), extra: lr.rest());
+  }
+  return ConnectorElement(
+    id: id,
+    start: start,
+    end: finish,
+    routing: routing,
+    waypoints: wps,
+    startArrow: startArrow,
+    endArrow: endArrow,
+    stroke: r.integer('stroke', def: 0xFF1B1B1B),
+    strokeWidth: r.dbl('strokeWidth', def: 2),
+    dash: dash,
+    opacity: r.dbl('opacity', def: 1),
+    label: label,
+    preserved: preserved,
+    frame: frame,
+    locked: locked,
+    name: name,
+    refs: refs,
+  );
 }

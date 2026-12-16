@@ -14,7 +14,7 @@ import '../scene_painter.dart';
 import '../text_layout.dart';
 import 'selection_handles.dart';
 
-enum SketchTool { pen, eraser, select, pan, shape, text, sticky, frame }
+enum SketchTool { pen, eraser, select, pan, shape, text, sticky, frame, connector }
 
 /// Two ways of using the same scene: Sketch (pen first) and Whiteboard (select first, shapes and objects). The mode
 /// changes defaults and the tool bar, never the data.
@@ -95,6 +95,19 @@ class TextSettings {
       );
 }
 
+/// How new connectors look (ADR-0015): straight with no arrowheads unless chosen, because a connector is not
+/// necessarily a directed relationship. Color and width come from the brush, as for shapes.
+@immutable
+class ConnectorSettings {
+  const ConnectorSettings({this.routing = se.ConnectorRouting.straight, this.startArrow = se.ArrowHead.none, this.endArrow = se.ArrowHead.none, this.dash = se.LineDash.solid});
+  final se.ConnectorRouting routing;
+  final se.ArrowHead startArrow, endArrow;
+  final se.LineDash dash;
+
+  ConnectorSettings copyWith({se.ConnectorRouting? routing, se.ArrowHead? startArrow, se.ArrowHead? endArrow, se.LineDash? dash}) => ConnectorSettings(
+      routing: routing ?? this.routing, startArrow: startArrow ?? this.startArrow, endArrow: endArrow ?? this.endArrow, dash: dash ?? this.dash);
+}
+
 /// Why an action did nothing. Shown to the user; never thrown.
 class EditorNotice {
   const EditorNotice(this.message, {this.isError = false});
@@ -102,7 +115,7 @@ class EditorNotice {
   final bool isError;
 }
 
-enum _Gesture { none, drawing, erasing, marquee, pressing, dragging, panning, creatingShape, creatingText, creatingFrame, resizing, rotating }
+enum _Gesture { none, drawing, erasing, marquee, pressing, dragging, panning, creatingShape, creatingText, creatingFrame, creatingConnector, resizing, rotating }
 
 /// State and behavior of the editor, independent of any widget. A [SketchCanvas] shows it and feeds it pointer events;
 /// a host application owns persistence and passes documents in and out.
@@ -180,6 +193,16 @@ class SketchEditorController extends ChangeNotifier {
     _bumpScene();
     for (final p in se.assetDiagnostics(doc.scene, doc.assets)) {
       _notice(EditorNotice('${p.status == se.AssetStatus.missing ? 'An image is missing' : 'An image is damaged'} (${p.reason}). Its placeholder is kept; nothing was removed.', isError: true));
+    }
+    // Connectors attached to missing objects, or with values this version does not know: kept, and said so (ADR-0015).
+    final connectorProblems = se.Connectors.diagnostics(doc.scene);
+    if (connectorProblems.isNotEmpty) {
+      final dangling = connectorProblems.where((d) => d.code != 'unknown-value').length;
+      final unknown = connectorProblems.length - dangling;
+      _notice(EditorNotice([
+        if (dangling > 0) '$dangling connector end${dangling == 1 ? ' is' : 's are'} attached to objects that are missing or cannot take connectors; they are drawn at their last known position and kept.',
+        if (unknown > 0) '$unknown connector style value${unknown == 1 ? ' is' : 's are'} not supported by this version; the default is shown and the original is kept when saving.',
+      ].join(' '), isError: dangling > 0));
     }
   }
 
@@ -699,7 +722,7 @@ class SketchEditorController extends ChangeNotifier {
   double get liveStrokeScale => _gesture == _Gesture.drawing ? _strokeScale : _view.scale;
 
   /// The tool a finger uses in whiteboard mode: the creation tools and pan when chosen explicitly, otherwise select (a finger never inks or erases).
-  SketchTool get _fingerTool => switch (_tool) { SketchTool.shape || SketchTool.text || SketchTool.sticky || SketchTool.frame || SketchTool.pan => _tool, _ => SketchTool.select };
+  SketchTool get _fingerTool => switch (_tool) { SketchTool.shape || SketchTool.text || SketchTool.sticky || SketchTool.frame || SketchTool.connector || SketchTool.pan => _tool, _ => SketchTool.select };
 
   void _begin(se.PointerSample s, bool invertedPen, {bool interact = false}) {
     final doc = _view.toDocument(s.x, s.y);
@@ -738,6 +761,19 @@ class SketchEditorController extends ChangeNotifier {
         }
         _gesture = _Gesture.creatingFrame;
         _creatingFrame = _frameBox(doc);
+        _bumpOverlay();
+      case SketchTool.connector:
+        final problem = _drawableLayerProblem();
+        if (problem != null) {
+          _notice(EditorNotice(problem, isError: true));
+          _gesture = _Gesture.none;
+          return;
+        }
+        _gesture = _Gesture.creatingConnector;
+        _strokeScale = _view.scale;
+        _pressScreen = (s.x, s.y);
+        _connStart = _endAt(doc, se.Frame.origin);
+        _creatingConnector = _connectorTo(doc);
         _bumpOverlay();
       case SketchTool.text:
       case SketchTool.sticky:
@@ -778,6 +814,16 @@ class SketchEditorController extends ChangeNotifier {
     final frame = selectionFrame;
     final hit = frame?.hitHandle(_view, s.x, s.y, touch: kind == se.InputKind.touch || kind == se.InputKind.stylus, viewport: _viewport);
     if (hit != null && frame != null) {
+      if (frame.isConnector && hit.isRouteHandle && _isDoubleTap(frame.ids.single, s)) {
+        // A double tap on a waypoint removes it; elsewhere on the connector it edits the label.
+        _gesture = _Gesture.none;
+        if (hit.waypoint case final w?) {
+          removeWaypoint(w);
+        } else {
+          beginTextEdit(frame.ids.single);
+        }
+        return;
+      }
       _handle = hit;
       _handleFrame = frame;
       _gesture = hit.isRotation ? _Gesture.rotating : _Gesture.resizing;
@@ -981,6 +1027,9 @@ class SketchEditorController extends ChangeNotifier {
       case _Gesture.creatingFrame:
         _creatingFrame = _frameBox(doc);
         _bumpOverlay();
+      case _Gesture.creatingConnector:
+        _creatingConnector = _connectorTo(doc);
+        _bumpOverlay();
       case _Gesture.erasing:
         _eraseAt(_lastDoc ?? doc, doc);
       case _Gesture.marquee:
@@ -1021,7 +1070,10 @@ class SketchEditorController extends ChangeNotifier {
     try {
       final op = _gesture == _Gesture.rotating
           ? f.rotateOp(scene, h, _gestureStartDoc!, doc, snap: constrain)
-          : h.isEndpoint
+          : f.isConnector
+              // An end goes where the pointer is (that decides what it attaches to); a waypoint follows the pointer's travel.
+              ? f.connectorOp(h, h.isEndpoint ? doc : _grabbed(f, h, doc), (d, c) => _endAt(d, c.frame))
+              : h.isEndpoint
               ? f.endpointOp(scene, h, _grabbed(f, h, doc), snap: constrain)
               : f.resizeOp(scene, h, _grabbed(f, h, doc), proportional: _keepsAspect(f) ? !constrain : constrain);
       final fitted = op == null ? null : _refitText(op, h, f.oriented);
@@ -1098,6 +1150,9 @@ class SketchEditorController extends ChangeNotifier {
           }
         }
         _bumpOverlay();
+      case _Gesture.creatingConnector:
+        _gesture = _Gesture.none;
+        _finishConnector(s);
       case _Gesture.erasing:
         _gesture = _Gesture.none;
         history.end();
@@ -1140,6 +1195,7 @@ class SketchEditorController extends ChangeNotifier {
         _previewOp = null;
         _handle = null;
         _handleFrame = null;
+        _connectTarget = null;
         if (op != null) {
           _apply(op);
         } else {
@@ -1183,6 +1239,9 @@ class SketchEditorController extends ChangeNotifier {
     _marquee = null;
     _creating = null;
     _creatingFrame = null;
+    _creatingConnector = null;
+    _connStart = null;
+    _connectTarget = null;
     _preview = null;
     _previewOp = null;
     _handle = null;
@@ -1195,6 +1254,120 @@ class SketchEditorController extends ChangeNotifier {
     _gesture = _Gesture.none;
     _bumpScene();
     _bumpLive();
+    _bumpOverlay();
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Connectors (ADR-0015)
+
+  ConnectorSettings _connector = const ConnectorSettings();
+
+  /// Defaults for new connectors.
+  ConnectorSettings get connectorSettings => _connector;
+
+  /// Changes the defaults for new connectors and, in one undo step, the selected connectors.
+  void setConnectorStyle({se.ConnectorRouting? routing, se.ArrowHead? startArrow, se.ArrowHead? endArrow, se.LineDash? dash}) {
+    _connector = _connector.copyWith(routing: routing, startArrow: startArrow, endArrow: endArrow, dash: dash);
+    final ops = [
+      for (final id in _editable)
+        if (scene.element(id) case final se.ConnectorElement c) se.ReplaceElement(c.copyWith(routing: routing, startArrow: startArrow, endArrow: endArrow, dash: dash), opLabel: 'Connector style')
+    ];
+    if (ops.isNotEmpty) _apply(se.Batch('Connector style', ops));
+    notifyListeners();
+  }
+
+  /// The style of the first selected connector, or null when no connector is selected.
+  ConnectorSettings? get selectedConnectorStyle {
+    for (final id in _selection) {
+      if (scene.element(id) case final se.ConnectorElement c) return ConnectorSettings(routing: c.routing, startArrow: c.startArrow, endArrow: c.endArrow, dash: c.dash);
+    }
+    return null;
+  }
+
+  /// Removes the waypoints of the selected connectors (one undo step).
+  void clearWaypoints() {
+    final ops = [
+      for (final id in _editable)
+        if (scene.element(id) case final se.ConnectorElement c when c.waypoints.isNotEmpty) se.ReplaceElement(c.copyWith(waypoints: const []), opLabel: 'Clear waypoints')
+    ];
+    if (ops.isNotEmpty) _apply(se.Batch('Clear waypoints', ops));
+  }
+
+  /// Removes waypoint [index] of the single selected connector.
+  void removeWaypoint(int index) {
+    final ids = _editable;
+    if (ids.length != 1) return;
+    final c = scene.element(ids.single);
+    if (c is! se.ConnectorElement || index < 0 || 2 * index + 1 >= c.waypoints.length) return;
+    _apply(se.ReplaceElement(c.copyWith(waypoints: List.of(c.waypoints)..removeRange(2 * index, 2 * index + 2)), opLabel: 'Remove waypoint'));
+  }
+
+  se.ConnectorEnd? _connStart;
+  se.ConnectorElement? _creatingConnector;
+
+  /// The connector being drawn with the connector tool, shown by the overlay until the gesture ends.
+  se.ConnectorElement? get creatingConnector => _creatingConnector;
+
+  String? _connectTarget;
+
+  /// The object a connector end would attach to at the pointer (while drawing a connector or moving one of its ends).
+  String? get connectTarget => _connectTarget;
+
+  /// Screen distance in logical pixels within which an end snaps to a side midpoint. PROVISIONAL.
+  static const double anchorSnap = 12;
+
+  /// The end for the pointer at [doc]: attached to the object under it (at a side midpoint within [anchorSnap] screen
+  /// pixels, otherwise at the boundary point towards the pointer), or free. Free ends are local to [frame].
+  se.ConnectorEnd _endAt((double, double) doc, se.Frame frame) {
+    final target = se.Connectors.targetAt(scene, doc.$1, doc.$2, tolerance: 4 / _view.scale);
+    _connectTarget = target;
+    if (target != null) {
+      var (u, v) = se.Connectors.anchorToward(scene, target, doc.$1, doc.$2);
+      final (px, py) = _view.toScreen(doc.$1, doc.$2);
+      var best = anchorSnap * anchorSnap;
+      for (final (mu, mv) in se.Connectors.sideMidpoints) {
+        final r = se.Connectors.resolveAnchor(scene, target, mu, mv)!;
+        final (sx, sy) = _view.toScreen(r.x, r.y);
+        final d = (sx - px) * (sx - px) + (sy - py) * (sy - py);
+        if (d <= best) {
+          best = d;
+          (u, v) = (mu, mv);
+        }
+      }
+      return se.Connectors.attach(scene, target, u, v);
+    }
+    final (lx, ly) = (frame.toAffine().invert() ?? se.Affine.identity).apply(doc.$1, doc.$2);
+    return se.FreeEnd(lx, ly);
+  }
+
+  se.ConnectorElement _connectorTo((double, double) cur) => se.ConnectorElement(
+        id: 'connector-preview',
+        start: _connStart!,
+        end: _endAt(cur, se.Frame.origin),
+        routing: _connector.routing,
+        startArrow: _connector.startArrow,
+        endArrow: _connector.endArrow,
+        dash: _connector.dash,
+        stroke: _brush.color,
+        strokeWidth: math.max(0.5, _brush.width / _strokeScale),
+      );
+
+  void _finishConnector(se.PointerSample s) {
+    final c = _connectorTo(_view.toDocument(s.x, s.y));
+    final p = _pressScreen;
+    _creatingConnector = null;
+    _connStart = null;
+    _connectTarget = null;
+    _pressScreen = null;
+    final moved = p != null && (s.x - p.$1) * (s.x - p.$1) + (s.y - p.$2) * (s.y - p.$2) >= 8 * 8;
+    if (moved && c.endPoint(c.start) != c.endPoint(c.end)) {
+      final id = newId('connector');
+      // Just above the higher of the objects it connects (ADR-0015); nothing else changes place.
+      if (_applyOrNoticeOk(() => se.Connectors.create(scene, c.copyWith(id: id), layerId: _activeLayerId)) && _mode == EditorMode.whiteboard) {
+        _tool = SketchTool.select;
+        select([id]);
+      }
+    }
     _bumpOverlay();
   }
 
@@ -1228,12 +1401,18 @@ class SketchEditorController extends ChangeNotifier {
   int get editingSession => _editSession;
 
   /// The text of the field being edited: the body of a sticky note, the whole text of a text box.
-  String get editingText => switch (_editEl) { se.TextElement(:final text) => text, se.StickyNoteElement(:final text) => text, _ => '' };
+  String get editingText => switch (_editEl) {
+        se.TextElement(:final text) => text,
+        se.StickyNoteElement(:final text) => text,
+        se.ConnectorElement(:final label) => label?.text ?? '',
+        _ => '',
+      };
 
   /// The run the text field must overlay: same box, padding and style as the renderer draws.
   se.TextRun? get editingRun => switch (_editEl) {
         final se.TextElement e => se.textRunOf(e),
         final se.StickyNoteElement e => se.stickyTextRuns(e).last,
+        final se.ConnectorElement e => se.connectorLabelRun(e, editing: true),
         _ => null,
       };
 
@@ -1253,10 +1432,11 @@ class SketchEditorController extends ChangeNotifier {
 
   se.Element _fitted(se.Element e) => e is se.TextElement && e.autoHeight ? e.copyWith(height: fitTextHeight(e)) : e;
 
-  /// Starts editing the text of [id] (a text box or sticky note that is not locked). Returns false if it cannot.
+  /// Starts editing the text of [id] (a text box, a sticky note, or a connector's label, that is not locked). Returns
+  /// false if it cannot.
   bool beginTextEdit(String id) {
     final e = scene.element(id);
-    if (e is! se.TextElement && e is! se.StickyNoteElement) return false;
+    if (e is! se.TextElement && e is! se.StickyNoteElement && e is! se.ConnectorElement) return false;
     if (e!.locked || _layerOf(id) == null || (scene.layerById(_layerOf(id)!)?.locked ?? true)) {
       _notice(const EditorNotice('This element is locked.', isError: true));
       return false;
@@ -1268,7 +1448,8 @@ class SketchEditorController extends ChangeNotifier {
       ..add(id);
     _editOriginal = e;
     _editIsNew = false;
-    _editEl = e;
+    // A connector without a label gets an empty one while editing (dropped again if nothing is typed).
+    _editEl = e is se.ConnectorElement && e.label == null ? e.copyWith(label: () => se.ConnectorLabel(text: '', fontSize: math.max(10, _textSettings.fontSize * 0.8), color: e.stroke)) : e;
     _editSession++;
     _refreshEditPreview();
     _selectionChanged();
@@ -1327,7 +1508,13 @@ class SketchEditorController extends ChangeNotifier {
   void updateEditingText(String text) {
     final e = _editEl;
     if (e == null || text == editingText) return;
-    _editEl = _fitted(switch (e) { final se.TextElement t => t.copyWith(text: text), final se.StickyNoteElement n => n.copyWith(text: text), _ => e });
+    _editEl = _fitted(switch (e) {
+      final se.TextElement t => t.copyWith(text: text),
+      final se.StickyNoteElement n => n.copyWith(text: text),
+      final se.ConnectorElement c => c.copyWith(
+          label: () => se.ConnectorLabel(text: text, t: c.label?.t ?? 0.5, fontSize: c.label?.fontSize ?? 14, color: c.label?.color ?? c.stroke, extra: c.label?.extra ?? const {})),
+      _ => e,
+    });
     _refreshEditPreview();
   }
 
@@ -1351,6 +1538,17 @@ class SketchEditorController extends ChangeNotifier {
     if (e == null) return;
     final isNew = _editIsNew, original = _editOriginal;
     _clearEditing();
+    if (e is se.ConnectorElement) {
+      // One step per session; an empty label is removed, the connector stays.
+      final text = e.label?.text ?? '';
+      final next = text.trim().isEmpty ? e.copyWith(label: () => null) : e;
+      final before = original is se.ConnectorElement ? original.label?.text ?? '' : '';
+      if ((next.label?.text ?? '') != before) _apply(se.ReplaceElement(next, opLabel: 'Edit label'));
+      _bumpScene();
+      _bumpOverlay();
+      notifyListeners();
+      return;
+    }
     final empty = e is se.TextElement && e.text.trim().isEmpty;
     if (isNew) {
       if (!empty && _apply(se.Edits.add(_activeLayerId, e))) select([e.id]);
@@ -1413,7 +1611,7 @@ class SketchEditorController extends ChangeNotifier {
     final e = scene.element(id);
     final last = _lastTap;
     _lastTap = (id, s.tMicros, s.x, s.y);
-    if (e is! se.TextElement && e is! se.StickyNoteElement) return false;
+    if (e is! se.TextElement && e is! se.StickyNoteElement && e is! se.ConnectorElement) return false;
     if (last == null || last.$1 != id) return false;
     final dt = s.tMicros - last.$2;
     final dx = s.x - last.$3, dy = s.y - last.$4;
@@ -1552,7 +1750,9 @@ class SketchEditorController extends ChangeNotifier {
     final replaces = pending != null && !_pendingWasSelected && !additive;
     final picked = replaces ? {pending} : {..._selection, if (pending != null) pending};
     // Members of a frame move with it, so they must be live too; during a drag, everything that moves.
-    final ids = {...se.Frames.withMembers(scene, picked), if (_gesture == _Gesture.dragging) ..._dragIds};
+    final moving = {...se.Frames.withMembers(scene, picked), if (_gesture == _Gesture.dragging) ..._dragIds};
+    // Connectors attached to what moves are redrawn with it (ADR-0015), so they are live too.
+    final ids = {...moving, ...se.Connectors.attachedTo(scene, moving)};
     if (ids.isEmpty) return const [];
     final order = paintOrder(scene);
     return [
@@ -1785,6 +1985,44 @@ class OverlayPainter extends CustomPainter {
             creating.id: creating
           }),
           FlutterRenderSink(canvas, v));
+    }
+    final conn = c.creatingConnector;
+    if (conn != null) {
+      se.walkScene(
+          se.Scene(layers: [
+            se.Layer(id: 'tmp', elementIds: [conn.id])
+          ], elements: {
+            conn.id: conn
+          }),
+          FlutterRenderSink(canvas, v));
+    }
+    // The object a connector end would attach to: its outline box and its side midpoints (the snapping targets).
+    final target = c.connectTarget;
+    if (target != null) {
+      final s = c.committedScene;
+      final te = s.element(target);
+      final box = te == null ? null : se.geometryBox(te);
+      if (box != null) {
+        final m = s.documentAffine(target);
+        ui.Offset scr(double x, double y) {
+          final (dx, dy) = m.apply(x, y);
+          final (sx, sy) = v.toScreen(dx, dy);
+          return ui.Offset(sx, sy);
+        }
+
+        final hint = ui.Paint()
+          ..style = ui.PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = accent.withValues(alpha: 0.7);
+        canvas.drawPath(
+            ui.Path()..addPolygon([scr(box.left, box.top), scr(box.right, box.top), scr(box.right, box.bottom), scr(box.left, box.bottom)], true), hint);
+        for (final (u, w) in se.Connectors.sideMidpoints) {
+          final r = se.Connectors.resolveAnchor(s, target, u, w);
+          if (r == null) continue;
+          final (sx, sy) = v.toScreen(r.x, r.y);
+          canvas.drawCircle(ui.Offset(sx, sy), 4, ui.Paint()..color = accent);
+        }
+      }
     }
     final fb = c.creatingFrame;
     if (fb != null) {

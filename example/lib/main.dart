@@ -35,6 +35,7 @@ class ExampleApp extends StatelessWidget {
               'proxy' => ProxyBenchPage(auto: true, outPath: _out.isEmpty ? null : _out),
               's4' => S4BenchPage(auto: true, outPath: _out.isEmpty ? null : _out),
               'editor' => EditorBenchPage(auto: true, exitWhenDone: true, outPath: _out.isEmpty ? null : _out),
+        'connectors' => EditorBenchPage(auto: true, exitWhenDone: true, connectors: true, outPath: _out.isEmpty ? null : _out),
               'overview' => OverviewSpikePage(auto: true, exitWhenDone: true, outPath: _out.isEmpty ? null : _out),
               _ => BenchPage(auto: true, outPath: _out.isEmpty ? null : _out, suite: _suite),
             }

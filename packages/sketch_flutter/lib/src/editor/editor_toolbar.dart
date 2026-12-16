@@ -42,6 +42,7 @@ class SketchToolbar extends StatelessWidget {
         final hasSel = c.selection.isNotEmpty;
         final textStyle = c.selectedTextStyle;
         final showText = textStyle != null || c.tool == SketchTool.text || c.tool == SketchTool.sticky;
+        final connStyle = c.selectedConnectorStyle ?? (c.tool == SketchTool.connector ? c.connectorSettings : null);
         final (fontSize, fontWeight, align) = textStyle ?? (c.textSettings.fontSize, c.textSettings.fontWeight, c.textSettings.align);
         final shapeTool = PopupMenuButton<se.ShapeKind>(
           key: const ValueKey('tool-shape'),
@@ -69,6 +70,7 @@ class SketchToolbar extends StatelessWidget {
           tool(SketchTool.sticky, Icons.sticky_note_2_outlined, 'Sticky note', 'N'),
           tool(SketchTool.pan, Icons.pan_tool_outlined, 'Pan', 'H'),
           tool(SketchTool.frame, Icons.crop_din, 'Frame', 'F'),
+          tool(SketchTool.connector, Icons.polyline_outlined, 'Connector', 'C'),
         ];
         final items = <Widget>[
           IconButton(
@@ -79,7 +81,7 @@ class SketchToolbar extends StatelessWidget {
           ),
           const _Gap(),
           // Whiteboard puts select, shapes, text and notes first; the data and tools are the same.
-          if (whiteboard) ...[tools[2], tools[3], tools[4], tools[5], tools[7], tools[0], tools[1], tools[6]] else ...tools,
+          if (whiteboard) ...[tools[2], tools[3], tools[8], tools[4], tools[5], tools[7], tools[0], tools[1], tools[6]] else ...tools,
           if (onInsertImage != null) IconButton(key: const ValueKey('insert-image'), tooltip: 'Insert image', icon: const Icon(Icons.add_photo_alternate_outlined), onPressed: onInsertImage),
           PopupMenuButton<String>(
             key: const ValueKey('frame-menu'),
@@ -117,6 +119,38 @@ class SketchToolbar extends StatelessWidget {
               onSelected: (n) => c.shape = sh.copyWith(polygonSides: n),
               itemBuilder: (_) => [for (var n = 3; n <= 12; n++) PopupMenuItem(key: ValueKey('sides-$n'), value: n, child: Text('$n sides'))],
             ),
+          if (connStyle != null) ...[
+            const _Gap(),
+            PopupMenuButton<se.ConnectorRouting>(
+              key: const ValueKey('connector-routing'),
+              tooltip: 'Routing: ${connStyle.routing.name}',
+              initialValue: connStyle.routing,
+              icon: Icon(connStyle.routing == se.ConnectorRouting.straight ? Icons.north_east : Icons.turn_right),
+              onSelected: (r) => c.setConnectorStyle(routing: r),
+              itemBuilder: (_) => [for (final r in se.ConnectorRouting.values) PopupMenuItem(key: ValueKey('routing-${r.name}'), value: r, child: Text(r.name))],
+            ),
+            for (final start in [true, false])
+              PopupMenuButton<se.ArrowHead>(
+                key: ValueKey(start ? 'connector-start-arrow' : 'connector-end-arrow'),
+                tooltip: '${start ? 'Start' : 'End'}: ${(start ? connStyle.startArrow : connStyle.endArrow).name}',
+                initialValue: start ? connStyle.startArrow : connStyle.endArrow,
+                icon: Icon(_arrowIcon(start ? connStyle.startArrow : connStyle.endArrow, start: start)),
+                onSelected: (h) => start ? c.setConnectorStyle(startArrow: h) : c.setConnectorStyle(endArrow: h),
+                itemBuilder: (_) => [
+                  for (final h in se.ArrowHead.values) PopupMenuItem(key: ValueKey('${start ? 'start' : 'end'}-arrow-${h.name}'), value: h, child: Text(h.name))
+                ],
+              ),
+            PopupMenuButton<se.LineDash>(
+              key: const ValueKey('connector-dash'),
+              tooltip: 'Line: ${connStyle.dash.name}',
+              initialValue: connStyle.dash,
+              icon: Icon(switch (connStyle.dash) { se.LineDash.solid => Icons.horizontal_rule, se.LineDash.dashed => Icons.more_horiz, se.LineDash.dotted => Icons.more_horiz }),
+              onSelected: (d) => c.setConnectorStyle(dash: d),
+              itemBuilder: (_) => [for (final d in se.LineDash.values) PopupMenuItem(key: ValueKey('dash-${d.name}'), value: d, child: Text(d.name))],
+            ),
+            if (c.selectedConnectorStyle != null)
+              IconButton(key: const ValueKey('clear-waypoints'), tooltip: 'Remove waypoints', icon: const Icon(Icons.linear_scale), onPressed: c.clearWaypoints),
+          ],
           if (showText) ...[
             const _Gap(),
             PopupMenuButton<double>(
@@ -287,6 +321,12 @@ class SketchToolbar extends StatelessWidget {
         se.ShapeKind.line => Icons.horizontal_rule,
         se.ShapeKind.arrow => Icons.arrow_right_alt,
         se.ShapeKind.freeform => Icons.timeline,
+      };
+
+  static IconData _arrowIcon(se.ArrowHead h, {required bool start}) => switch (h) {
+        se.ArrowHead.none => Icons.remove,
+        se.ArrowHead.arrow => start ? Icons.west : Icons.east,
+        se.ArrowHead.triangle => start ? Icons.arrow_left : Icons.arrow_right,
       };
 
   static IconData _alignIcon(se.TextAlignment a) => switch (a) {

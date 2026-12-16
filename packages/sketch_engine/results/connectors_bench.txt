@@ -1,0 +1,9 @@
+connectors_bench 2026-12-16T13:31:18.343702  windows "Windows 11 Pro" 10.0 (Build 26300)  cpus=12
+Microseconds per call. "plain" has no connectors; "2 %" has 2 % of n connectors plus a hub with five.
+     n  scene  move unconnected  move hub (5)  resize hub  delete hub  undo delete  load JSON ms  cull walk  hit point
+  2000  plain               179           163         163         273          181           6.4       1146        105
+  2000    2 %               165           170         170         303          185           7.7       1128        106
+ 10000  plain              1501          1427        1491        2183         1512          38.1       2322        559
+ 10000    2 %              1462          1465        1495        2335         1537          41.2       2348        545
+ 50000  plain              9722          9457        9514       12823        10365         198.5       8765       3885
+ 50000    2 %              9640          9849        9953       13677        10285         219.1       9393       3688

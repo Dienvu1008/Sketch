@@ -1,7 +1,10 @@
 import 'dart:collection';
+import 'dart:math' as math;
 
 import 'geometry.dart';
 import 'brush.dart';
+import 'render.dart' show connectorLabelRun;
+import 'routing.dart';
 import 'samples.dart';
 
 /// Reference to a binary asset (ADR-0013). An element carries only this. The bytes live in the document's asset store
@@ -605,7 +608,244 @@ class FrameElement extends Element {
   FrameElement withName(String? n) => copyWith(name: () => n);
   @override
   FrameElement withRefs(List<ResourceRef> r) => copyWith(refs: r);
-}class GroupElement extends Element {
+}
+
+/// How a connector's path runs between its ends (ADR-0015). Interpreting an unknown routing would change geometry, so
+/// a document with one is refused rather than loaded with a substitute.
+enum ConnectorRouting { straight, orthogonal }
+
+/// Arrowhead at one end of a connector. Presentation only: a connector does not have to be a directed relationship.
+enum ArrowHead { none, arrow, triangle }
+
+/// Stroke pattern of a connector. Presentation only.
+enum LineDash { solid, dashed, dotted }
+
+/// One end of a connector.
+sealed class ConnectorEnd {
+  const ConnectorEnd();
+}
+
+/// An end at a point of its own, in the connector's local coordinates (it moves with the connector).
+class FreeEnd extends ConnectorEnd {
+  const FreeEnd(this.x, this.y);
+  final double x, y;
+
+  @override
+  bool operator ==(Object other) => other is FreeEnd && other.x == x && other.y == y;
+  @override
+  int get hashCode => Object.hash(x, y);
+  @override
+  String toString() => 'FreeEnd($x, $y)';
+}
+
+/// An end attached to the boundary of another element (ADR-0015).
+///
+/// The attachment is ([u], [v]) in the target's [geometryBox], normalized to 0..1 on each axis in the target's own
+/// (rotated, resized) frame, so it follows translation, rotation and resizing. The attachment point is where the ray from
+/// the box centre through (u, v) leaves the target's outline; side midpoints are (0.5, 0), (1, 0.5), (0.5, 1), (0, 0.5).
+///
+/// [atX], [atY] is the last resolved document position. It is recovery data only: kept current by every operation
+/// (see `followConnectors`) and written at save, it is used when the target is missing. [side] is the derived direction
+/// the route leaves in (document axes), recomputed with [atX], [atY]; it is never stored.
+class AttachedEnd extends ConnectorEnd {
+  const AttachedEnd(this.elementId, this.u, this.v, this.atX, this.atY, {this.side = AnchorSide.none});
+  final String elementId;
+  final double u, v;
+  final double atX, atY;
+  final AnchorSide side;
+
+  AttachedEnd withResolved(double x, double y, AnchorSide s) => AttachedEnd(elementId, u, v, x, y, side: s);
+
+  @override
+  bool operator ==(Object other) => other is AttachedEnd && other.elementId == elementId && other.u == u && other.v == v && other.atX == atX && other.atY == atY && other.side == side;
+  @override
+  int get hashCode => Object.hash(elementId, u, v, atX, atY, side);
+  @override
+  String toString() => 'AttachedEnd($elementId, $u, $v, at $atX, $atY, $side)';
+}
+
+/// Optional text on a connector, at fraction [t] of the route's length.
+class ConnectorLabel {
+  const ConnectorLabel({required this.text, this.t = 0.5, this.fontSize = 14, this.color = 0xFF1B1B1B, this.extra = const {}});
+  final String text;
+  final double t, fontSize;
+  final int color;
+
+  /// Unknown members of the label object, kept for a round trip.
+  final Map<String, Object?> extra;
+}
+
+/// A line between two ends, each free or attached to another element (ADR-0015). Always top-level in a layer.
+///
+/// Only the inputs are data: the ends, [routing] and [waypoints] (local coordinates). The route itself is derived
+/// ([routeDocument]) from the ends' current positions and never stored; attached ends follow their targets through the
+/// operation layer, which refreshes their resolved positions whenever a target changes.
+class ConnectorElement extends Element {
+  ConnectorElement({
+    required super.id,
+    required this.start,
+    required this.end,
+    this.routing = ConnectorRouting.straight,
+    this.waypoints = const [],
+    this.startArrow = ArrowHead.none,
+    this.endArrow = ArrowHead.none,
+    this.stroke = 0xFF1B1B1B,
+    this.strokeWidth = 2,
+    this.dash = LineDash.solid,
+    this.opacity = 1,
+    this.label,
+    this.preserved = const {},
+    super.frame,
+    super.locked,
+    super.name,
+    super.refs,
+    super.extra,
+  });
+
+  final ConnectorEnd start, end;
+  final ConnectorRouting routing;
+
+  /// Flat local x, y pairs the route passes through, in order.
+  final List<double> waypoints;
+  final ArrowHead startArrow, endArrow;
+  final int stroke;
+  final double strokeWidth;
+  final LineDash dash;
+  final double opacity;
+  final ConnectorLabel? label;
+
+  /// Presentation values read from a file that this build does not know (for example a newer arrowhead), by JSON
+  /// member name. The element uses the documented default instead, and the original value is written back on save
+  /// as long as that property is not changed (ADR-0015, unknown-value policy).
+  final Map<String, Object?> preserved;
+
+  /// Stub length of orthogonal routes, in document units.
+  static const double orthogonalStub = 16;
+
+  @override
+  String get type => 'connector';
+
+  /// Document position of an end: an attached end's resolved position, or a free end through the frame.
+  (double, double) endPoint(ConnectorEnd e) => switch (e) {
+        AttachedEnd() => (e.atX, e.atY),
+        FreeEnd() => frame.toAffine().apply(e.x, e.y),
+      };
+
+  /// The route in document coordinates, from the current end positions. Connectors are top-level, so the frame is the
+  /// whole local-to-document map.
+  late final List<(double, double)> routeDocument = routeFrom(endPoint(start), endPoint(end));
+
+  /// The route for given end positions (document coordinates), for drawing an end that is being moved.
+  List<(double, double)> routeFrom((double, double) a, (double, double) b) {
+    final m = frame.toAffine();
+    final wps = [for (var i = 0; i + 1 < waypoints.length; i += 2) m.apply(waypoints[i], waypoints[i + 1])];
+    AnchorSide sideOf(ConnectorEnd e) => e is AttachedEnd ? e.side : AnchorSide.none;
+    final ra = RouteEnd(a.$1, a.$2, sideOf(start)), rb = RouteEnd(b.$1, b.$2, sideOf(end));
+    if (routing == ConnectorRouting.straight || wps.isNotEmpty) {
+      if (routing == ConnectorRouting.straight) return routeStraight(ra, rb, waypoints: wps);
+      // Orthogonal through waypoints: each leg is an L or Z between consecutive points.
+      final pts = <(double, double)>[];
+      final stops = [ra, for (final w in wps) RouteEnd(w.$1, w.$2), rb];
+      for (var i = 1; i < stops.length; i++) {
+        final leg = routeOrthogonal(stops[i - 1], stops[i], stub: orthogonalStub);
+        pts.addAll(i == 1 ? leg : leg.skip(1));
+      }
+      return pts;
+    }
+    return routeOrthogonal(ra, rb, stub: orthogonalStub);
+  }
+
+  /// The route in local coordinates, flat x, y pairs.
+  late final List<double> route = () {
+    final inv = frame.toAffine().invert() ?? Affine.identity;
+    return [
+      for (final p in routeDocument) ...[inv.apply(p.$1, p.$2).$1, inv.apply(p.$1, p.$2).$2]
+    ];
+  }();
+
+  /// Extra extent beyond the centerline for arrowheads, in document units.
+  double get headSize => math.max(10.0, strokeWidth * 4);
+
+  @override
+  late final Rect? localBounds = () {
+    final p = route;
+    if (p.length < 2) return null;
+    var l = p[0], t = p[1], r = l, b = t;
+    for (var i = 2; i + 1 < p.length; i += 2) {
+      l = math.min(l, p[i]);
+      r = math.max(r, p[i]);
+      t = math.min(t, p[i + 1]);
+      b = math.max(b, p[i + 1]);
+    }
+    final heads = startArrow != ArrowHead.none || endArrow != ArrowHead.none;
+    final line = Rect(l, t, r, b).inflate(strokeWidth / 2 + (heads ? headSize : 0));
+    final run = connectorLabelRun(this);
+    return run == null ? line : line.union(Rect(run.dx, run.dy, run.dx + run.width, run.dy + run.height));
+  }();
+
+  @override
+  int get approxBytes => 300 + waypoints.length * 8 + (label?.text.length ?? 0) * 2;
+
+  ConnectorElement copyWith({
+    String? id,
+    ConnectorEnd? start,
+    ConnectorEnd? end,
+    ConnectorRouting? routing,
+    List<double>? waypoints,
+    ArrowHead? startArrow,
+    ArrowHead? endArrow,
+    int? stroke,
+    double? strokeWidth,
+    LineDash? dash,
+    double? opacity,
+    ConnectorLabel? Function()? label,
+    Frame? frame,
+    bool? locked,
+    String? Function()? name,
+    List<ResourceRef>? refs,
+    Map<String, Object?>? extra,
+  }) {
+    // Changing a property drops the preserved unknown value of that property: the user chose a known one.
+    var kept = preserved;
+    if (kept.isNotEmpty && (startArrow != null || endArrow != null || dash != null)) {
+      kept = {
+        for (final e in kept.entries)
+          if (!(e.key == 'startArrow' && startArrow != null) && !(e.key == 'endArrow' && endArrow != null) && !(e.key == 'dash' && dash != null)) e.key: e.value
+      };
+    }
+    return ConnectorElement(
+      id: id ?? this.id,
+      start: start ?? this.start,
+      end: end ?? this.end,
+      routing: routing ?? this.routing,
+      waypoints: waypoints ?? this.waypoints,
+      startArrow: startArrow ?? this.startArrow,
+      endArrow: endArrow ?? this.endArrow,
+      stroke: stroke ?? this.stroke,
+      strokeWidth: strokeWidth ?? this.strokeWidth,
+      dash: dash ?? this.dash,
+      opacity: opacity ?? this.opacity,
+      label: label == null ? this.label : label(),
+      preserved: kept,
+      frame: frame ?? this.frame,
+      locked: locked ?? this.locked,
+      name: name == null ? this.name : name(),
+      refs: refs ?? this.refs,
+      extra: extra ?? this.extra,
+    );
+  }
+
+  @override
+  ConnectorElement withFrame(Frame f) => copyWith(frame: f);
+  @override
+  ConnectorElement withLocked(bool v) => copyWith(locked: v);
+  @override
+  ConnectorElement withName(String? n) => copyWith(name: () => n);
+  @override
+  ConnectorElement withRefs(List<ResourceRef> r) => copyWith(refs: r);
+}
+
+class GroupElement extends Element {
   const GroupElement({required super.id, required this.childIds, super.frame, super.locked, super.name, super.refs, super.extra});
 
   final List<String> childIds;
@@ -670,12 +910,20 @@ typedef Placement = ({String containerId, bool isLayer, int index});
 class Scene {
   Scene({required List<Layer> layers, required Map<String, Element> elements})
       : layers = List.unmodifiable(layers),
-        elements = Map.unmodifiable(elements);
+        elements = Map.unmodifiable(elements),
+        _knownConnectorIds = null;
 
-  /// Wraps the given collections without copying. The caller must never touch them again. Used by operations.
-  Scene.unsafeOwn(List<Layer> layers, Map<String, Element> elements)
+  /// Wraps the given collections without copying. The caller must never touch them again. Used by operations, which
+  /// may also pass the ids of the scene's connectors (so they are not searched for again).
+  Scene.unsafeOwn(List<Layer> layers, Map<String, Element> elements, {List<String>? connectorIds})
       : layers = UnmodifiableListView(layers),
-        elements = UnmodifiableMapView(elements);
+        elements = UnmodifiableMapView(elements),
+        _knownConnectorIds = connectorIds;
+
+  final List<String>? _knownConnectorIds;
+
+  /// Ids of the connector elements, in no particular order.
+  late final List<String> connectorIds = _knownConnectorIds ?? [for (final e in elements.values) if (e is ConnectorElement) e.id];
 
   factory Scene.empty({String layerId = 'layer-1', String layerName = 'Layer 1'}) => Scene(layers: [Layer(id: layerId, name: layerName)], elements: const {});
 

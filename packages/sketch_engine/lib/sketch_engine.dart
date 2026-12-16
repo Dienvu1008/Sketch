@@ -5,6 +5,7 @@ export 'src/assets.dart';
 export 'src/brush.dart';
 export 'src/codec_binary.dart';
 export 'src/codec_json.dart';
+export 'src/connectors.dart';
 export 'src/document.dart';
 export 'src/frames.dart';
 export 'src/geometry.dart';

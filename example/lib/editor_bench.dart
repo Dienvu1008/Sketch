@@ -91,9 +91,69 @@ se.Scene editorScene(int n, {bool dense = false, int seed = 5, List<se.AssetRef>
 
 double sideOf(int n, {bool dense = false}) => math.sqrt(n / 0.0009) * (dense ? 0.5 : 1);
 
+/// [scene] with [count] connectors between neighbouring eligible elements (each placed just above the higher of its two
+/// objects), and a mid-z shape with five connectors. Returns the scene, the hub id and the number of connectors.
+(se.Scene, String, int) connectorScene(se.Scene scene, int count) {
+  final ed = se.SketchEditor(scene, maxSteps: 1);
+  final order = paintOrder(scene).map((p) => p.element.id).toList();
+  final eligible = [for (final id in order) if (se.Connectors.isEligibleTarget(scene.element(id)) && scene.placementOf(id)!.isLayer) id];
+  final pos = {for (final id in eligible) id: (scene.element(id)!.frame.x, scene.element(id)!.frame.y)};
+  final hub = [for (final id in eligible.sublist(eligible.length ~/ 2)) if (scene.element(id) is se.ShapeElement) id].first;
+  String nearest(String from, Set<String> not) {
+    final p = pos[from]!;
+    String? best;
+    var bd = double.infinity;
+    for (final id in eligible) {
+      if (id == from || not.contains(id)) continue;
+      final q = pos[id]!;
+      final d = (q.$1 - p.$1) * (q.$1 - p.$1) + (q.$2 - p.$2) * (q.$2 - p.$2);
+      if (d < bd) {
+        bd = d;
+        best = id;
+      }
+    }
+    return best!;
+  }
+
+  var made = 0;
+  void connect(String a, String b, int i) {
+    final s = ed.scene;
+    final (ua, va) = se.Connectors.sideMidpoints[i % 4];
+    final (ub, vb) = se.Connectors.sideMidpoints[(i + 2) % 4];
+    ed.apply(se.Connectors.create(
+        s,
+        se.ConnectorElement(
+            id: 'conn$made',
+            start: se.Connectors.attach(s, a, ua, va),
+            end: se.Connectors.attach(s, b, ub, vb),
+            endArrow: i % 4 == 1 ? se.ArrowHead.arrow : se.ArrowHead.none,
+            dash: i % 4 == 2 ? se.LineDash.dashed : se.LineDash.solid,
+            stroke: 0xFF5F6368),
+        layerId: 'layer-1'));
+    made++;
+  }
+
+  final used = <String>{hub};
+  for (var i = 0; i < 5; i++) {
+    final b = nearest(hub, used);
+    used.add(b);
+    connect(hub, b, i);
+  }
+  final step = math.max(1, eligible.length ~/ math.max(1, count - 5));
+  for (var i = 0; made < count && i < eligible.length; i += step) {
+    final a = eligible[i];
+    if (a == hub) continue;
+    connect(a, nearest(a, {hub}), made);
+  }
+  return (ed.scene, hub, made);
+}
+
 class EditorBenchPage extends StatefulWidget {
-  const EditorBenchPage({super.key, this.auto = false, this.outPath, this.exitWhenDone = false});
+  const EditorBenchPage({super.key, this.auto = false, this.outPath, this.exitWhenDone = false, this.connectors = false});
   final bool auto;
+
+  /// Run the connector suite (S4-4d) instead of the editor suite.
+  final bool connectors;
 
   /// Quit the process when the run is done (unattended desktop runs only).
   final bool exitWhenDone;
@@ -199,6 +259,18 @@ class _EditorBenchPageState extends State<EditorBenchPage> {
     _captures0 = c.cache.captures;
   }
 
+  /// MemAvailable from /proc/meminfo (Android, Linux) in MB, or null where there is none (Windows).
+  static double? _memAvailableMB() {
+    try {
+      final f = File('/proc/meminfo');
+      if (!f.existsSync()) return null;
+      final m = RegExp(r'MemAvailable:\s+(\d+) kB').firstMatch(f.readAsStringSync());
+      return m == null ? null : int.parse(m.group(1)!) / 1024;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Map<String, Object?> _stats(String name, int frames, double seconds, [Map<String, Object?> extra = const {}]) {
     final t = _timings.skip(math.min(2, math.max(0, _timings.length - 1))).toList();
     final total = [for (final x in t) x.totalSpan.inMicroseconds / 1000.0];
@@ -216,6 +288,7 @@ class _EditorBenchPageState extends State<EditorBenchPage> {
       'cacheCaptures': c.cache.captures - _captures0,
       'cacheMB': _r(c.cache.bytes / 1048576, 1),
       'rssMB': _r(ProcessInfo.currentRss / 1048576, 0),
+      'memAvailableMB': _memAvailableMB() == null ? null : _r(_memAvailableMB()!, 0),
       ...extra,
     };
   }
@@ -251,9 +324,19 @@ class _EditorBenchPageState extends State<EditorBenchPage> {
       'driver': 'synthetic pointer events through GestureBinding into the real SketchCanvas; one move per frame',
     };
     try {
-      await _imageSuite();
-      for (final (n, dense) in [(2000, false), (2000, true), (10000, false)]) {
-        await _sceneSuite(n, dense);
+      if (widget.connectors) {
+        env['scene'] = '${env['scene']} (overlapping, part translucent); plus connectors between neighbouring shapes, text, notes and images (2 % of n, straight, a quarter with end arrows, a quarter dashed), and a hub shape with five connectors';
+        for (var k = 0; k < 4; k++) {
+          _images.add(se.importImage(await _png(1024, 768, k)).asset!);
+        }
+        for (final n in [2000, 10000]) {
+          await _connectorSuite(n);
+        }
+      } else {
+        await _imageSuite();
+        for (final (n, dense) in [(2000, false), (2000, true), (10000, false)]) {
+          await _sceneSuite(n, dense);
+        }
       }
     } catch (e, st) {
       _results.add({'error': '$e', 'stack': '$st'});
@@ -499,6 +582,108 @@ class _EditorBenchPageState extends State<EditorBenchPage> {
     _reset();
     final inSharp = await _untilSharp(const Duration(seconds: 8));
     _results.add({...zoomIn, 'stationaryAfter': _stats('stationary after zoom-in $tag', 0, 1), 'msUntilSharpAfterStop': inSharp == null ? null : _r(inSharp, 0)});
+    _results.add({'scenario': 'memory $tag', 'rssMBDeltaSinceLoad': _r((ProcessInfo.currentRss - rss0) / 1048576, 0), 'cacheMB': _r(c.cache.bytes / 1048576, 1), 'totalCaptures': c.cache.captures});
+  }
+
+  /// S4-4d: the mixed scene with about 2 % connectors. Drags, resizes and connector edits where connectors must follow.
+  Future<void> _connectorSuite(int n) async {
+    final tag = 'n=$n';
+    _log('connectors $tag');
+    final rss0 = ProcessInfo.currentRss;
+    var scene = editorScene(n, images: [for (final a in _images) a.ref], frames: true);
+    final (withConnectors, hub, count) = connectorScene(scene, (n * 0.02).round());
+    scene = withConnectors;
+    var store = se.AssetStore.empty;
+    for (final a in _images) {
+      store = store.put(a);
+    }
+    c.load(SketchEditorController.newDocument().copyWith(scene: scene, assets: store));
+    await c.images.preload([for (final a in _images) a.ref.id]);
+    c.tool = SketchTool.select;
+    await _settle(300);
+    _centreOn(hub);
+    _reset();
+    final firstSharp = await _untilSharp(const Duration(seconds: 6));
+    _results.add({'scenario': 'first capture $tag', 'connectors': count, 'msUntilSharp': firstSharp == null ? null : _r(firstSharp, 0), 'cacheMB': _r(c.cache.bytes / 1048576, 1)});
+
+    final v0 = c.view;
+    _reset();
+    var r = await _drive(const Duration(seconds: 2), (t) => c.setView(v0.panned(math.cos(t * 1.6) * _size.width * 0.3, math.sin(t * 1.6) * _size.height * 0.3)));
+    c.setView(v0);
+    _results.add(_stats('pan $tag', r.frames, r.seconds));
+
+    // Drag the hub with its five connectors (they are live with it; the rest comes from the cache).
+    c.select([hub]);
+    await _untilSharp(const Duration(seconds: 6));
+    final on = _pointOn(hub) ?? Offset(_size.width / 2, _size.height / 2);
+    final before = c.scene.element(hub);
+    final order = paintOrder(c.scene).map((p) => p.element.id).toList();
+    final attached = se.Connectors.attachedTo(c.scene, {hub});
+    final zs = [order.indexOf(hub), for (final k in attached) order.indexOf(k)];
+    final live = {'liveElements': 1 + attached.length, 'zSpanOfShapeAndConnectors': zs.reduce(math.max) - zs.reduce(math.min) + 1, 'maxLive': c.cache.maxLive};
+    _reset();
+    r = await _drag(const Duration(seconds: 2), (t) => on + Offset(math.sin(t * 3) * 120, math.sin(t * 2) * 60));
+    final dragStats = _stats('drag a shape with 5 connectors $tag', r.frames, r.seconds, {'moved': !identical(c.scene.element(hub), before), 'attachedConnectors': attached.length, ...live, ..._firstCached});
+    // Invalidation: the commit changes the shape and its connectors; time until the cache serves sharp again.
+    final recapture = await _untilSharp(const Duration(seconds: 6));
+    _results.add({...dragStats, 'msUntilSharpAfterCommit': recapture == null ? null : _r(recapture, 0)});
+    c.undo();
+
+    // Resize it by a corner handle: the connectors follow in the preview of every frame.
+    c.select([hub]);
+    await _untilSharp(const Duration(seconds: 6));
+    final f = c.selectionFrame!;
+    final (bx, by) = c.view.toScreen(f.pointAt(1, 1).$1, f.pointAt(1, 1).$2);
+    _reset();
+    r = await _drag(const Duration(seconds: 2), (t) => Offset(bx, by) + Offset(math.sin(t * 3) * 60, math.sin(t * 3) * 40));
+    _results.add(_stats('resize a shape with 5 connectors $tag', r.frames, r.seconds, live));
+    c.undo();
+
+    // Drag one connector end around the board (target lookup and re-attachment preview every frame).
+    final k = attached.first;
+    _centreOn(k);
+    c.select([k]);
+    await _untilSharp(const Duration(seconds: 6));
+    final kf = c.selectionFrame!;
+    final (ex, ey) = c.view.toScreen(kf.endpoints!.$2.$1, kf.endpoints!.$2.$2);
+    final kBefore = c.scene.element(k);
+    final onScreen = ex >= 0 && ey >= 0 && ex <= _size.width && ey <= _size.height;
+    final grabbed = kf.hitHandle(c.view, ex, ey) != null;
+    _reset();
+    r = await _drag(const Duration(seconds: 2), (t) => Offset(ex, ey) + Offset(math.sin(t * 2.5) * 200, (1 - math.cos(t * 2)) * 120));
+    _results.add(_stats('drag a connector end $tag', r.frames, r.seconds, {'endOnScreen': onScreen, 'handleHit': grabbed, 'changed': !identical(c.scene.element(k), kBefore)}));
+    c.undo();
+
+    // Waypoint editing: drag the insert handle of the first segment (adds a waypoint and moves it every frame).
+    _centreOn(k);
+    c.select([k]);
+    await _untilSharp(const Duration(seconds: 6));
+    final wf = c.selectionFrame!;
+    final inserts = wf.insertHandles(c.view);
+    if (inserts.isEmpty) {
+      _results.add({'scenario': 'drag a new waypoint $tag', 'skipped': 'no insert handle at this zoom (segment shorter than 48 px)'});
+    } else {
+      final q = wf.handlePoint(HandleHit.insert(inserts.first));
+      final (wx, wy) = c.view.toScreen(q.$1, q.$2);
+      final kb = c.scene.element(k);
+      _reset();
+      r = await _drag(const Duration(seconds: 2), (t) => Offset(wx, wy) + Offset(math.sin(t * 2.5) * 120, (1 - math.cos(t * 2)) * 80));
+      final kn = c.scene.element(k);
+      _results.add(_stats('drag a new waypoint $tag', r.frames, r.seconds, {'changed': !identical(kn, kb), 'waypoints': kn is se.ConnectorElement ? kn.waypoints.length ~/ 2 : null}));
+      c.undo();
+    }
+
+    // Draw a new connector with the tool from the hub across the view.
+    c.tool = SketchTool.connector;
+    await _untilSharp(const Duration(seconds: 6));
+    final count0 = c.scene.elements.values.whereType<se.ConnectorElement>().length;
+    _reset();
+    r = await _drag(const Duration(seconds: 2), (t) => on + Offset(t * 120, math.sin(t * 3) * 80));
+    final created = c.scene.elements.values.whereType<se.ConnectorElement>().length - count0;
+    _results.add(_stats('draw a connector with the tool $tag', r.frames, r.seconds, {'created': created}));
+    c.tool = SketchTool.select;
+    if (created > 0) c.undo();
+    await _settle(300);
     _results.add({'scenario': 'memory $tag', 'rssMBDeltaSinceLoad': _r((ProcessInfo.currentRss - rss0) / 1048576, 0), 'cacheMB': _r(c.cache.bytes / 1048576, 1), 'totalCaptures': c.cache.captures});
   }
 

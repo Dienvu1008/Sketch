@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
+import 'connectors.dart';
 import 'geometry.dart';
 import 'text.dart';
 import 'model.dart';
 import 'outline.dart';
+import 'routing.dart';
 
 class TextRun {
   const TextRun({
@@ -114,8 +116,16 @@ WalkStats walkScene(Scene scene, RenderSink sink, {RenderOptions options = const
   return stats;
 }
 
-void _walk(Scene scene, Element? e, Affine parent, double alpha, RenderSink sink, RenderOptions o, WalkStats stats) {
+void _walk(Scene scene, Element? e, Affine parent, double alpha, RenderSink sink, RenderOptions o, WalkStats stats, {bool cacheKey = true}) {
   if (e == null) return;
+  if (e is ConnectorElement) {
+    final live = o.transformOf == null ? e : _liveConnector(scene, e, parent, o.transformOf!);
+    if (!identical(live, e)) {
+      // Drawn where it is during a drag: not the cached geometry of the element.
+      _walk(scene, live, Affine.identity, alpha, sink, RenderOptions(viewRect: o.viewRect, lodTolerance: o.lodTolerance, minElementExtent: o.minElementExtent), stats, cacheKey: false);
+      return;
+    }
+  }
   final affine = parent.multiply(e.frame.toAffine());
   if (e is GroupElement) {
     for (final c in e.childIds) {
@@ -167,10 +177,255 @@ void _walk(Scene scene, Element? e, Affine parent, double alpha, RenderSink sink
       if (e.background != null) sink.drawPath(() => _rect(e.width, e.height), cacheKey: e, fill: e.background, alpha: alpha);
       sink.drawPath(() => _rect(e.width, e.height), cacheKey: e, stroke: e.borderColor, strokeWidth: 2, alpha: alpha);
       sink.drawText(TextRun(text: e.title, dx: 0, dy: -22, width: e.width, height: 20, fontFamily: 'default', fontSize: 14, color: e.borderColor, align: TextAlignment.start, alpha: alpha));
+    case ConnectorElement():
+      final key = cacheKey ? e : null;
+      final a = alpha * e.opacity;
+      sink.drawPath(() => connectorStrokePath(e), cacheKey: key, stroke: e.stroke, strokeWidth: e.strokeWidth, alpha: a);
+      if (e.startArrow == ArrowHead.triangle || e.endArrow == ArrowHead.triangle) {
+        sink.drawPath(() => connectorHeadFillPath(e), cacheKey: key == null ? null : _HeadKey.of(e), fill: e.stroke, alpha: a);
+      }
+      final run = connectorLabelRun(e, alpha: alpha);
+      if (run != null) sink.drawText(run);
     case GroupElement():
       break;
   }
   sink.endElement();
+}
+
+/// [e] as it appears while elements are dragged ([RenderOptions.transformOf]): ends attached to a dragged element move
+/// with it; a dragged connector's free ends and waypoints move with it. [e] itself when nothing it depends on moves.
+/// Only translations are followed (drags); other temporary transforms draw the connector where it is.
+ConnectorElement _liveConnector(Scene scene, ConnectorElement e, Affine parent, Affine? Function(String id) transformOf) {
+  bool shift(Affine m) => m.a == 1 && m.b == 0 && m.c == 0 && m.d == 1;
+  ConnectorEnd moved(ConnectorEnd end) {
+    if (end is! AttachedEnd) return end;
+    final t = transformOf(Connectors.topLevelOf(scene, end.elementId));
+    if (t == null || !shift(t) || (t.tx == 0 && t.ty == 0)) return end;
+    return end.withResolved(end.atX + t.tx, end.atY + t.ty, end.side);
+  }
+
+  final a = moved(e.start), b = moved(e.end);
+  final self = shift(parent) && (parent.tx != 0 || parent.ty != 0);
+  if (identical(a, e.start) && identical(b, e.end) && !self) return e;
+  return e.copyWith(start: a, end: b, frame: self ? e.frame.translated(parent.tx, parent.ty) : null);
+}
+
+/// Cache identity of a connector's filled arrowheads (a second path of the same element).
+class _HeadKey {
+  _HeadKey._();
+  static final Expando<_HeadKey> _keys = Expando();
+  static _HeadKey of(ConnectorElement e) => _keys[e] ??= _HeadKey._();
+}
+
+/// The dash pattern of [d] for stroke width [w]: (on, off) lengths, or null for a solid line.
+(double, double)? _dashOf(LineDash d, double w) => switch (d) {
+      LineDash.solid => null,
+      LineDash.dashed => (math.max(4.0, 4 * w), math.max(3.0, 3 * w)),
+      // A very short dash with round caps draws a dot.
+      LineDash.dotted => (w * 0.01, math.max(2.0, 2.5 * w)),
+    };
+
+/// Length an end is pulled back so the line stops at the base of a filled arrowhead.
+double _trimFor(ArrowHead h, double head) => h == ArrowHead.triangle ? head * math.cos(0.45) : 0;
+
+/// The stroked part of a connector in its local frame: the route (dashed if so styled) and open arrowheads.
+OutlinePath connectorStrokePath(ConnectorElement e) {
+  final p = OutlinePath();
+  final r = e.route;
+  if (r.length < 4) return p;
+  final pts = [for (var i = 0; i + 1 < r.length; i += 2) (r[i], r[i + 1])];
+  final head = e.headSize;
+  _trim(pts, _trimFor(e.startArrow, head), fromStart: true);
+  _trim(pts, _trimFor(e.endArrow, head), fromStart: false);
+  final dash = _dashOf(e.dash, e.strokeWidth);
+  // The line leaves a gap under the label so the text stays readable on any background.
+  final run = connectorLabelRun(e);
+  final pieces = run == null ? [pts] : _outside(pts, Rect(run.dx, run.dy, run.dx + run.width, run.dy + run.height));
+  for (final piece in pieces) {
+    if (piece.length < 2) continue;
+    if (dash == null) {
+      p.moveTo(piece.first.$1, piece.first.$2);
+      for (final q in piece.skip(1)) {
+        p.lineTo(q.$1, q.$2);
+      }
+    } else {
+      _dashed(p, piece, dash.$1, dash.$2);
+    }
+  }
+  final (sx, sy, sdx, sdy) = _endDirection(r, start: true);
+  final (ex, ey, edx, edy) = _endDirection(r, start: false);
+  if (e.startArrow == ArrowHead.arrow) _openHead(p, sx, sy, sdx, sdy, head);
+  if (e.endArrow == ArrowHead.arrow) _openHead(p, ex, ey, edx, edy, head);
+  return p;
+}
+
+/// The label of a connector as a text run in its local frame, centred on the route at the label's position. The box is
+/// sized with [EstimateTextLayouter] plus a margin, so the editor, the canvas and exports agree without a font. Null
+/// without a label; with [editing], also for an empty label (the text field needs a box).
+TextRun? connectorLabelRun(ConnectorElement e, {double alpha = 1, bool editing = false}) {
+  final l = e.label;
+  if (l == null || (l.text.isEmpty && !editing)) return null;
+  final r = e.route;
+  if (r.length < 4) return null;
+  final (x, y) = pointAlong([for (var i = 0; i + 1 < r.length; i += 2) (r[i], r[i + 1])], l.t);
+  const lineHeight = 1.25;
+  final m = const EstimateTextLayouter().layout(l.text.isEmpty ? ' ' : l.text, TextStyleSpec(fontSize: l.fontSize, align: TextAlignment.center), l.fontSize * 16);
+  final pad = l.fontSize * 0.3;
+  final w = math.max(m.width, l.fontSize * 2) + l.fontSize + 2 * pad, h = math.max(m.height, l.fontSize * lineHeight) + 2 * pad;
+  return TextRun(
+      text: l.text, dx: x - w / 2, dy: y - h / 2, width: w, height: h, fontFamily: 'default', fontSize: l.fontSize, color: l.color, align: TextAlignment.center, lineHeight: lineHeight, padding: pad, alpha: alpha * e.opacity);
+}
+
+/// The parts of polyline [pts] outside rectangle [r], as separate polylines.
+List<List<(double, double)>> _outside(List<(double, double)> pts, Rect r) {
+  final out = <List<(double, double)>>[];
+  var cur = <(double, double)>[];
+  for (var i = 1; i < pts.length; i++) {
+    final a = pts[i - 1], b = pts[i];
+    final dx = b.$1 - a.$1, dy = b.$2 - a.$2;
+    // Liang-Barsky: the parameter interval of the segment inside the rectangle.
+    var t0 = 0.0, t1 = 1.0;
+    var inside = true;
+    for (final (pp, q) in [(-dx, a.$1 - r.left), (dx, r.right - a.$1), (-dy, a.$2 - r.top), (dy, r.bottom - a.$2)]) {
+      if (pp == 0) {
+        if (q < 0) inside = false;
+      } else {
+        final t = q / pp;
+        if (pp < 0) {
+          if (t > t0) t0 = t;
+        } else if (t < t1) {
+          t1 = t;
+        }
+      }
+    }
+    if (cur.isEmpty) cur.add(a);
+    if (!inside || t0 >= t1) {
+      cur.add(b);
+      continue;
+    }
+    if (t0 > 0) cur.add((a.$1 + dx * t0, a.$2 + dy * t0));
+    if (cur.length >= 2) out.add(cur);
+    cur = t1 < 1 ? [(a.$1 + dx * t1, a.$2 + dy * t1), b] : [];
+  }
+  if (cur.length >= 2) out.add(cur);
+  return out;
+}
+
+/// The filled arrowheads of a connector (triangles), in its local frame.
+OutlinePath connectorHeadFillPath(ConnectorElement e) {
+  final p = OutlinePath();
+  final r = e.route;
+  if (r.length < 4) return p;
+  final head = e.headSize;
+  void tri((double, double, double, double) d) {
+    final (x, y, dx, dy) = d;
+    if (dx == 0 && dy == 0) return;
+    const ang = 0.45;
+    p.moveTo(x, y);
+    for (final sign in [1, -1]) {
+      final c = math.cos(ang * sign), sn = math.sin(ang * sign);
+      p.lineTo(x - head * (dx * c - dy * sn), y - head * (dx * sn + dy * c));
+    }
+    p.close();
+  }
+
+  if (e.startArrow == ArrowHead.triangle) tri(_endDirection(r, start: true));
+  if (e.endArrow == ArrowHead.triangle) tri(_endDirection(r, start: false));
+  return p;
+}
+
+/// The tip of the route at one end and the unit direction pointing out of the route there (0, 0 when degenerate).
+(double, double, double, double) _endDirection(List<double> r, {required bool start}) {
+  final n = r.length;
+  final tx = start ? r[0] : r[n - 2], ty = start ? r[1] : r[n - 1];
+  // The nearest distinct point along the route.
+  if (start) {
+    for (var i = 2; i + 1 < n; i += 2) {
+      final dx = tx - r[i], dy = ty - r[i + 1];
+      final l = math.sqrt(dx * dx + dy * dy);
+      if (l > 1e-9) return (tx, ty, dx / l, dy / l);
+    }
+  } else {
+    for (var i = n - 4; i >= 0; i -= 2) {
+      final dx = tx - r[i], dy = ty - r[i + 1];
+      final l = math.sqrt(dx * dx + dy * dy);
+      if (l > 1e-9) return (tx, ty, dx / l, dy / l);
+    }
+  }
+  return (tx, ty, 0, 0);
+}
+
+void _openHead(OutlinePath p, double x, double y, double dx, double dy, double head) {
+  if (dx == 0 && dy == 0) return;
+  const ang = 0.5;
+  for (final sign in [1, -1]) {
+    final c = math.cos(ang * sign), sn = math.sin(ang * sign);
+    p.moveTo(x, y);
+    p.lineTo(x - head * (dx * c - dy * sn), y - head * (dx * sn + dy * c));
+  }
+}
+
+/// Shortens the polyline by [by] at one end (never past its other end).
+void _trim(List<(double, double)> pts, double by, {required bool fromStart}) {
+  if (by <= 0 || pts.length < 2) return;
+  var left = by;
+  while (pts.length >= 2) {
+    final a = fromStart ? pts[0] : pts[pts.length - 1];
+    final b = fromStart ? pts[1] : pts[pts.length - 2];
+    final dx = b.$1 - a.$1, dy = b.$2 - a.$2;
+    final l = math.sqrt(dx * dx + dy * dy);
+    if (l > left || pts.length == 2) {
+      // A route shorter than the trim keeps a tenth of its last segment, so the line never inverts.
+      final f = l == 0 ? 0.0 : (l > left ? left / l : 0.9);
+      final q = (a.$1 + dx * f, a.$2 + dy * f);
+      if (fromStart) {
+        pts[0] = q;
+      } else {
+        pts[pts.length - 1] = q;
+      }
+      return;
+    }
+    left -= l;
+    if (fromStart) {
+      pts.removeAt(0);
+    } else {
+      pts.removeLast();
+    }
+  }
+}
+
+/// Appends [pts] as dashes of length [on] separated by [off], the pattern running continuously across corners.
+void _dashed(OutlinePath p, List<(double, double)> pts, double on, double off) {
+  var drawing = true;
+  var remain = on;
+  var penDown = false;
+  for (var i = 1; i < pts.length; i++) {
+    var (ax, ay) = pts[i - 1];
+    final (bx, by) = pts[i];
+    var l = math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+    if (l == 0) continue;
+    final ux = (bx - ax) / l, uy = (by - ay) / l;
+    while (l > 0) {
+      final step = math.min(remain, l);
+      final nx = ax + ux * step, ny = ay + uy * step;
+      if (drawing) {
+        if (!penDown) {
+          p.moveTo(ax, ay);
+          penDown = true;
+        }
+        p.lineTo(nx, ny);
+      }
+      ax = nx;
+      ay = ny;
+      l -= step;
+      remain -= step;
+      if (remain <= 1e-12) {
+        drawing = !drawing;
+        remain = drawing ? on : off;
+        penDown = false;
+      }
+    }
+  }
 }
 
 /// The text run of a text box. The editor uses the same function to place its text field.

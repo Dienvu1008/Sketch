@@ -1,5 +1,6 @@
 import 'dart:collection';
 
+import 'connectors.dart';
 import 'model.dart';
 
 /// Thrown when an operation cannot be applied. The scene is left unchanged.
@@ -17,12 +18,23 @@ typedef OpResult = ({Scene scene, Operation inverse});
 /// It is discarded if any operation throws, which makes every operation atomic.
 class SceneWorkingCopy {
   SceneWorkingCopy(Scene s)
-      : elements = Map.of(s.elements),
+      : base = s,
+        _tracked = _TrackedElements(Map.of(s.elements)),
         layers = List.of(s.layers);
 
-  final Map<String, Element> elements;
+  /// The scene this copy was made from.
+  final Scene base;
+
+  final _TrackedElements _tracked;
+  Map<String, Element> get elements => _tracked;
   final List<Layer> layers;
   Map<String, String>? _parent;
+
+  /// Ids of elements written, removed, inserted or taken out of a container so far (for [followConnectors]).
+  Set<String> get touched => _tracked.touched;
+
+  /// Ids of elements inserted into or taken out of a container so far.
+  final Set<String> structural = {};
 
   Map<String, String> get _parents {
     final m = _parent;
@@ -44,6 +56,15 @@ class SceneWorkingCopy {
   }
 
   int layerIndex(String id) => layers.indexWhere((l) => l.id == id);
+
+  /// True once the parent index exists (an operation looked up or changed a placement), so [isTopLevel] is cheap.
+  bool get hasParentIndex => _parent != null;
+
+  /// Whether [id] is now directly in a layer.
+  bool isTopLevel(String id) {
+    final c = _parents[id];
+    return c != null && layerIndex(c) >= 0;
+  }
 
   bool exists(String id) => elements.containsKey(id) || layerIndex(id) >= 0;
 
@@ -77,12 +98,16 @@ class SceneWorkingCopy {
     final list = [...children(containerId)!]..insert(index, id);
     setChildren(containerId, list);
     _parents[id] = containerId;
+    _tracked.touched.add(id);
+    structural.add(id);
   }
 
   void removeChild(String containerId, int index, String id) {
     final list = [...children(containerId)!]..removeAt(index);
     setChildren(containerId, list);
     _parents.remove(id);
+    _tracked.touched.add(id);
+    structural.add(id);
   }
 
   bool isInSubtree(String root, String candidate) {
@@ -96,7 +121,44 @@ class SceneWorkingCopy {
     return false;
   }
 
-  Scene toScene() => Scene.unsafeOwn(layers, elements);
+  Scene toScene({List<String>? connectorIds}) => Scene.unsafeOwn(layers, _tracked.inner, connectorIds: connectorIds);
+}
+
+/// The element map of a working copy, recording which keys are written or removed.
+class _TrackedElements extends MapBase<String, Element> {
+  _TrackedElements(this.inner);
+  final Map<String, Element> inner;
+  final Set<String> touched = {};
+
+  @override
+  Element? operator [](Object? key) => inner[key];
+
+  @override
+  void operator []=(String key, Element value) {
+    touched.add(key);
+    inner[key] = value;
+  }
+
+  @override
+  Element? remove(Object? key) {
+    if (key is String) touched.add(key);
+    return inner.remove(key);
+  }
+
+  @override
+  void clear() {
+    touched.addAll(inner.keys);
+    inner.clear();
+  }
+
+  @override
+  Iterable<String> get keys => inner.keys;
+  @override
+  Iterable<Element> get values => inner.values;
+  @override
+  bool containsKey(Object? key) => inner.containsKey(key);
+  @override
+  int get length => inner.length;
 }
 
 /// A reversible scene change. [apply] returns the new scene and the exact inverse operation, computed from the
@@ -109,7 +171,9 @@ abstract class Operation {
   OpResult apply(Scene scene) {
     final w = SceneWorkingCopy(scene);
     final inv = applyTo(w);
-    return (scene: w.toScene(), inverse: inv);
+    // Connectors attached to anything this changed follow it, in the same step (ADR-0015).
+    final (follow, connectorIds) = followConnectors(w);
+    return (scene: w.toScene(connectorIds: connectorIds), inverse: follow.isEmpty ? inv : Batch(inv.label, [...follow.reversed, inv]));
   }
 
   /// Applies to a working copy and returns the inverse. For operation authors; [apply] is the public entry point.
@@ -158,6 +222,7 @@ class AddElement extends Operation {
     final c = w.children(containerId);
     if (c == null) throw OperationRejected('container $containerId does not exist');
     if (e is GroupElement && e.childIds.isNotEmpty) throw OperationRejected('a group must be added empty');
+    if (e is ConnectorElement && w.layerIndex(containerId) < 0) throw OperationRejected('connectors are top-level elements');
     final i = index ?? c.length;
     if (i < 0 || i > c.length) throw OperationRejected('index $i out of range 0..${c.length}');
     w.elements[e.id] = e;
@@ -235,6 +300,7 @@ class MoveElement extends Operation {
     if (p == null) throw OperationRejected('element $id does not exist');
     if (w.children(containerId) == null) throw OperationRejected('container $containerId does not exist');
     if (w.isInSubtree(id, containerId)) throw OperationRejected('cannot move $id into itself');
+    if (w.elements[id] is ConnectorElement && w.layerIndex(containerId) < 0) throw OperationRejected('connectors are top-level elements');
     w.removeChild(p.containerId, p.index, id);
     final to = w.children(containerId)!;
     final i = index ?? to.length;
@@ -406,7 +472,8 @@ class Edits {
   /// Groups top-level elements of one layer. The group sits above its topmost member; members keep their order,
   /// and because the new group's frame is the identity nothing moves on screen.
   static Operation group(Scene s, String groupId, Iterable<String> ids) {
-    final list = _topmost(s, ids);
+    // Connectors stay top-level (ADR-0015); attached ones keep following the grouped elements.
+    final list = [for (final id in _topmost(s, ids)) if (s.elements[id] is! ConnectorElement) id];
     if (list.length < 2) throw OperationRejected('grouping needs at least two elements');
     String? layer;
     final placed = <(int, String)>[];

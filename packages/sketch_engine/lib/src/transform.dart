@@ -28,6 +28,10 @@ Element scaleGeometry(Element e, double sx, double sy) {
       return e.copyWith(width: e.width * sx, height: e.height * sy);
     case FrameElement():
       return e.copyWith(width: e.width * sx, height: e.height * sy);
+    case ConnectorElement():
+      // Free ends and waypoints scale; attached ends follow their targets.
+      ConnectorEnd sc(ConnectorEnd end) => end is FreeEnd ? FreeEnd(end.x * sx, end.y * sy) : end;
+      return e.copyWith(start: sc(e.start), end: sc(e.end), waypoints: [for (var i = 0; i < e.waypoints.length; i++) e.waypoints[i] * (i.isEven ? sx : sy)]);
     case GroupElement():
       return e;
   }
@@ -60,6 +64,18 @@ Rect? geometryBox(Element e) => switch (e) {
       StickyNoteElement() => Rect(0, 0, e.width, e.height),
       ImageElement() => Rect(0, 0, e.width, e.height),
       FrameElement() => Rect(0, 0, e.width, e.height),
+      ConnectorElement() => () {
+          final p = e.route;
+          if (p.length < 2) return null;
+          var l = p[0], t = p[1], r = l, b = t;
+          for (var i = 2; i + 1 < p.length; i += 2) {
+            l = math.min(l, p[i]);
+            r = math.max(r, p[i]);
+            t = math.min(t, p[i + 1]);
+            b = math.max(b, p[i + 1]);
+          }
+          return Rect(l, t, r, b);
+        }(),
       GroupElement() => null,
     };
 
@@ -222,24 +238,44 @@ class Transforms {
     }
     final ops = <Operation>[];
     final created = <String, String>{};
+    final all = <String, String>{}; // every copied id, nested ones included
     for (final id in list) {
       final layer = s.placementOf(id)!.containerId;
       final e = s.elements[id]!;
       final copyId = newId();
       created[id] = copyId;
-      _addCopy(s, e, copyId, newId, ops, container: layer, index: insertAt[layer]!, offset: (dx, dy));
+      _addCopy(s, e, copyId, newId, ops, container: layer, index: insertAt[layer]!, offset: (dx, dy), all: all);
       insertAt[layer] = insertAt[layer]! + 1;
+    }
+    // Copied connectors attach to the copies of their targets. An end whose target was not copied becomes a free end at
+    // the copy's position of that end (it does not reach back to the original).
+    for (var i = 0; i < ops.length; i++) {
+      final op = ops[i];
+      if (op is! AddElement) continue;
+      final c = op.element;
+      if (c is! ConnectorElement) continue;
+      final orig = s.elements[all.entries.firstWhere((x) => x.value == c.id).key]! as ConnectorElement;
+      ConnectorEnd remap(ConnectorEnd end) {
+        if (end is! AttachedEnd) return end;
+        final to = all[end.elementId];
+        if (to != null) return AttachedEnd(to, end.u, end.v, end.atX + dx, end.atY + dy, side: end.side);
+        final (lx, ly) = (orig.frame.toAffine().invert() ?? Affine.identity).apply(end.atX, end.atY);
+        return FreeEnd(lx, ly);
+      }
+
+      ops[i] = AddElement(c.copyWith(start: remap(c.start), end: remap(c.end)), op.containerId, op.index);
     }
     return (Batch('Duplicate', ops), created);
   }
 
-  static void _addCopy(Scene s, Element e, String id, String Function() newId, List<Operation> ops, {required String container, int? index, (double, double)? offset}) {
+  static void _addCopy(Scene s, Element e, String id, String Function() newId, List<Operation> ops, {required String container, int? index, (double, double)? offset, Map<String, String>? all}) {
+    all?[e.id] = id;
     final f = offset == null ? e.frame : e.frame.translated(offset.$1, offset.$2);
     if (e is GroupElement) {
       ops.add(AddElement(GroupElement(id: id, childIds: const [], frame: f, name: e.name, refs: e.refs, extra: e.extra), container, index));
       for (final c in e.childIds) {
         final ce = s.elements[c];
-        if (ce != null) _addCopy(s, ce, newId(), newId, ops, container: id);
+        if (ce != null) _addCopy(s, ce, newId(), newId, ops, container: id, all: all);
       }
       return;
     }
@@ -253,6 +289,8 @@ class Transforms {
         ImageElement() => e.copyWith(id: id, locked: false),
         // A copied frame starts empty; [Frames.duplicate] fills in the copies of its members.
         FrameElement() => e.copyWith(id: id, memberIds: const [], locked: false),
+        // Attached ends are re-pointed by [duplicateMapped] once every copy has its id.
+        ConnectorElement() => e.copyWith(id: id),
         GroupElement() => throw StateError('groups are copied by _copyTree'),
       };
 

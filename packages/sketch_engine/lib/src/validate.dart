@@ -1,3 +1,4 @@
+import 'connectors.dart';
 import 'model.dart';
 
 enum Severity { error, warning }
@@ -175,8 +176,33 @@ List<Diagnostic> validateScene(Scene scene, {SceneLimits limits = const SceneLim
         }
       case GroupElement():
         if (e.childIds.isEmpty) warn(p, 'empty-group', 'group has no children');
+      case ConnectorElement():
+        if (!(scene.placementOf(id)?.isLayer ?? true)) err(p, 'nested-connector', 'a connector must be a top-level element of a layer');
+        for (final (name, end) in [('start', e.start), ('end', e.end)]) {
+          switch (end) {
+            case FreeEnd():
+              if (!fin(end.x) || !fin(end.y)) err('$p.$name', 'bad-coordinate', 'the point is not finite or too large');
+            case AttachedEnd():
+              if (!goodId(end.elementId)) err('$p.$name', 'bad-reference', 'invalid element id');
+              if (!(end.u >= 0 && end.u <= 1 && end.v >= 0 && end.v <= 1)) err('$p.$name.anchor', 'bad-anchor', 'an anchor lies in 0..1 on both axes');
+              if (!fin(end.atX) || !fin(end.atY)) err('$p.$name.at', 'bad-coordinate', 'the last known position is not finite or too large');
+          }
+        }
+        if (e.waypoints.length.isOdd) err('$p.waypoints', 'bad-points', 'odd number of coordinates');
+        if (e.waypoints.length ~/ 2 > limits.maxPoints) err('$p.waypoints', 'too-many-points', 'too many waypoints');
+        if (e.waypoints.any((v) => !fin(v))) err('$p.waypoints', 'bad-coordinate', 'a waypoint is not finite or too large');
+        if (!(e.opacity >= 0 && e.opacity <= 1)) err('$p.opacity', 'bad-opacity', 'opacity is outside 0..1');
+        if (!(e.strokeWidth > 0) || !fin(e.strokeWidth)) err('$p.strokeWidth', 'bad-size', 'stroke width must be positive and finite');
+        final label = e.label;
+        if (label != null) {
+          if (label.text.length > limits.maxTextLength) err('$p.label.text', 'too-long', 'label text is too long');
+          if (!(label.t >= 0 && label.t <= 1)) err('$p.label.t', 'bad-number', 'the label position lies in 0..1');
+          if (!(label.fontSize > 0) || !fin(label.fontSize)) err('$p.label.fontSize', 'bad-size', 'font size must be positive and finite');
+        }
     }
   }
+  // Attachments to missing or ineligible elements and unknown presentation values: warnings (ADR-0015).
+  out.addAll(Connectors.diagnostics(scene));
 
   // An element listed by two frames.
   final owner = <String, String>{};

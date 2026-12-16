@@ -81,7 +81,7 @@ void main() {
 
     test('unknown element types are errors, never silently dropped', () {
       final json = documentToJson(docOf(strokes(3)));
-      (json['elements']! as List<Object?>).cast<Map<String, Object?>>()[1]['type'] = 'connector';
+      (json['elements']! as List<Object?>).cast<Map<String, Object?>>()[1]['type'] = 'mindmap-node';
       expect(() => documentFromJson(json), throwsA(isA<SketchFormatException>().having((e) => e.problems.map((p) => p.code), 'codes', contains('unknown-type'))));
     });
   });

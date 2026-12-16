@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'geometry.dart';
 import 'model.dart';
+import 'render.dart' show connectorLabelRun;
 
 double _segDist2(double px, double py, double ax, double ay, double bx, double by) {
   final dx = bx - ax, dy = by - ay;
@@ -75,6 +76,15 @@ class SceneHitTester {
         return _inkHit(e, lx, ly, radius) ? id : null;
       case ShapeElement():
         return _shapeHit(e, lx, ly, radius) ? id : null;
+      case ConnectorElement():
+        // Along the route only (stroke half-width plus the pointer radius); arrowheads lie on it.
+        final tol = radius + e.strokeWidth / 2;
+        final p = e.route;
+        for (var i = 2; i + 1 < p.length; i += 2) {
+          if (_segDist2(lx, ly, p[i - 2], p[i - 1], p[i], p[i + 1]) <= tol * tol) return id;
+        }
+        final run = connectorLabelRun(e);
+        return run != null && Rect(run.dx, run.dy, run.dx + run.width, run.dy + run.height).inflate(radius).containsPoint(lx, ly) ? id : null;
       case FrameElement():
         // A frame is a region, not a surface (ADR-0014): only its title bar and its border select it, so a tap inside
         // reaches the content (or nothing).

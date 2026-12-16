@@ -19,7 +19,7 @@ double _r(double v, [int d = 2]) => double.parse(v.toStringAsFixed(d));
 Map<String, Object?> summarize(List<double> ms) {
   if (ms.isEmpty) return {'n': 0};
   final s = [...ms]..sort();
-  return {'n': s.length, 'avg': _r(s.reduce((a, b) => a + b) / s.length), 'p50': _r(_pct(s, .5)), 'p90': _r(_pct(s, .9)), 'p99': _r(_pct(s, .99)), 'max': _r(s.last)};
+  return {'n': s.length, 'avg': _r(s.reduce((a, b) => a + b) / s.length), 'p50': _r(_pct(s, .5)), 'p90': _r(_pct(s, .9)), 'p95': _r(_pct(s, .95)), 'p99': _r(_pct(s, .99)), 'max': _r(s.last)};
 }
 
 /// One render configuration under test.
