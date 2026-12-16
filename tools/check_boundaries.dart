@@ -6,7 +6,7 @@
 //   dart run tools/check_boundaries.dart
 import 'dart:io';
 
-int main() {
+void main() {
   var bad = 0;
   void fail(String m) {
     stderr.writeln(m);
@@ -47,5 +47,6 @@ int main() {
     }
   }
   stdout.writeln(bad == 0 ? 'boundaries OK (sketch_flutter: $files files, deps $fd; sketch_engine deps none)' : '$bad boundary violations');
-  return bad == 0 ? 0 : 1;
+  // `dart run` ignores the value main returns; only exitCode reaches check_all.
+  exitCode = bad == 0 ? 0 : 1;
 }

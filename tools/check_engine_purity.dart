@@ -4,11 +4,12 @@ import 'dart:io';
 
 const allowed = ['dart:core', 'dart:math', 'dart:convert', 'dart:typed_data', 'dart:collection'];
 
-int main(List<String> args) {
+void main(List<String> args) {
   final root = Directory(args.isNotEmpty ? args.first : 'packages/sketch_engine/lib');
   if (!root.existsSync()) {
     stderr.writeln('missing ${root.path}');
-    return 2;
+    exitCode = 2;
+    return;
   }
   final directive = RegExp(r'''^\s*(import|export|part)\s+['"]([^'"]+)['"]''', multiLine: true);
   var bad = 0, files = 0;
@@ -25,5 +26,6 @@ int main(List<String> args) {
     }
   }
   stdout.writeln(bad == 0 ? 'engine purity OK ($files files)' : '$bad forbidden imports');
-  return bad == 0 ? 0 : 1;
+  // `dart run` ignores the value main returns; only exitCode reaches check_all.
+  exitCode = bad == 0 ? 0 : 1;
 }
