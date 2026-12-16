@@ -126,3 +126,11 @@ Installed on the Note10+ over Wi-Fi debugging on 2026-12-16: version `0.5.0+6 (S
 | 23 Save, reopen, damage | Save, reopen, check the images. Copy the .skch to the PC if possible | Do the images come back? |
 
 Also note: memory or slowness with several large photos, and how long a reopen takes with images.
+
+# S4-3b build: soft keyboard and the cache (step 24)
+
+Installed 2026-12-16 12:39 (`0.5.0+6`, commit stamp `0b4c87c-uncommitted-S4-3b`). Automated runs showed the keyboard no longer invalidates the cache; everything below is still to be checked by hand.
+
+| Step | What to do | What to note |
+|---|---|---|
+| 24 Keyboard | Whiteboard mode. Put a sticky note near the bottom of the screen and double tap it. Type Vietnamese with the Samsung Keyboard (Telex or VNI): "Tiếng Việt", "ưu tiên", "đặt phòng". Type several lines with Enter. Move the cursor with a finger and with the S Pen, and select a word. While editing, pan with two fingers. Close and reopen the keyboard five times (back key, then tap the text). | Does the note move up above the keyboard? Are composed letters correct while typing and after closing the keyboard? Does the cursor land where you tap? Any flicker or blank area when the keyboard opens or closes? |

@@ -43,7 +43,10 @@ class _TextEditOverlayState extends State<TextEditOverlay> {
   }
 
   void _changed() {
-    if (c.isEditingText && c.editingSession == _session) c.updateEditingText(_text.text);
+    if (c.isEditingText && c.editingSession == _session) {
+      c.updateEditingText(_text.text);
+      c.ensureEditingVisible();
+    }
   }
 
   void _sync() {

@@ -113,9 +113,13 @@ class LayeredSceneCache {
   }
 
   /// Whether the cache can stand in for the scene at [view]: valid slices, live range small enough and containing
-  /// every index in [mustBeLive], same viewport and pixel ratio, zoom ratio and coverage within limits.
+  /// every index in [mustBeLive], same pixel ratio, zoom ratio and coverage within limits.
+  ///
+  /// The viewport may differ from the captured one (a soft keyboard shrinks the canvas, rotating the device changes it):
+  /// the bitmaps are positioned in document space, so they still serve as long as they cover the whole new viewport.
+  /// A different pixel ratio always needs a new capture (the resolution would be wrong).
   bool canServe(se.Scene scene, se.ViewTransform view, ui.Size viewport, double pixelRatio, {Iterable<int> mustBeLive = const []}) {
-    if (_view == null || viewport != _viewport || pixelRatio != _pixelRatio) return false;
+    if (_view == null || pixelRatio != _pixelRatio) return false;
     final s = stateFor(scene);
     if (s == null || s.liveCount > maxLive) return false;
     for (final i in mustBeLive) {
@@ -123,8 +127,13 @@ class LayeredSceneCache {
     }
     final k = view.scale / _view!.scale;
     if (k < config.minScaleRatio || k > config.maxScaleRatio) return false;
-    return coverage(view, viewport) >= config.minCoverage;
+    final cov = coverage(view, viewport);
+    return viewport == _viewport ? cov >= config.minCoverage : cov >= 0.999;
   }
+
+  /// The viewport the bitmaps were captured for.
+  ui.Size get capturedViewport => _viewport;
+  double get capturedPixelRatio => _pixelRatio;
 
   /// True when the cache was captured at exactly [view] (drawing it is then pixel-equivalent to vectors).
   bool isSharpAt(se.ViewTransform view) => _view != null && _view!.scale == view.scale && _view!.ox == view.ox && _view!.oy == view.oy;

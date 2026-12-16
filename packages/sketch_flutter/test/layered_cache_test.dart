@@ -188,14 +188,18 @@ void main() {
       expect(c.stateFor(s), isNull);
     });
 
-    testWidgets('zoom ratio, coverage and viewport limits as for the S3 proxy; isSharpAt only at the capture view', (t) async {
+    testWidgets('zoom ratio, coverage and viewport limits; isSharpAt only at the capture view', (t) async {
       final s = overlapping();
       final c = await captured(t, s, 0, 0, overscan: 0.5);
       expect(c.isSharpAt(v), isTrue);
       expect(c.isSharpAt(v.panned(1, 0)), isFalse);
       expect(c.canServe(s, v.zoomedAt(180, 140, 3), size, 1), isFalse);
       expect(c.canServe(s, v.zoomedAt(180, 140, 0.5), size, 1), isTrue);
-      expect(c.canServe(s, v, const ui.Size(100, 100), 1), isFalse);
+      // S4-3b: a smaller viewport inside the bitmaps is served (a soft keyboard); a larger one that they do not cover is not;
+      // a different pixel ratio never is.
+      expect(c.canServe(s, v, const ui.Size(100, 100), 1), isTrue);
+      expect(c.canServe(s, v, ui.Size(size.width * 3, size.height * 3), 1), isFalse);
+      expect(c.canServe(s, v, size, 2), isFalse);
       expect(c.bytes, lessThanOrEqualTo(const ProxyConfig().maxBytes));
     });
   });

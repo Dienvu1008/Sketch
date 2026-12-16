@@ -65,3 +65,10 @@ Status after S4-3: **Implemented as approved.** The decisions made while impleme
   - duplicate keeps membership; Delete keeps the members.
 - **Not done:** editing frame titles in the editor (titles are set at creation: "Frame N"), exporting a frame region from the UI (`Frames.region` exists), and clipping and nesting (deferred by decision).
 - **Rendering cost:** dragging a frame keeps the cache only when the frame and its members span at most `maxLive` (400) positions in the z-order. A frame is at the back and its members can be anywhere above it, so in the benchmark (members are spatial neighbours with random z positions, span 1,809 and 9,208) the drag is drawn as vectors: p50 9.5 to 14 ms at 2,000 and 10,000 elements, 29 to 33 ms on the dense 2,000 scene (Windows). A capture is skipped when it could not serve the drag anyway.
+
+## Owner decision after S4-3: frame dragging
+
+- Keep the current behavior. Members are **not** moved next to the frame in z-order when they join; the original global stacking order and compositing are preserved.
+- Measured: 10 to 14 ms per frame on normal scenes and 29 to 33 ms on dense scenes (Windows); 51 ms p50 at 10,000 elements on the Note10+ (one run).
+- Dense-scene frame dragging is a **known performance limitation**, to be reassessed after S4-4 or when measured user experience shows a problem.
+- Any optimization must preserve interleaved z-order and transparency exactly.

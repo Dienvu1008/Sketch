@@ -168,7 +168,15 @@ class SketchEditorController extends ChangeNotifier {
     paths = PathCache();
     _assets = doc.assets;
     images.clear();
-    _pendingFit = true;
+    // Fit now when the canvas is already laid out; otherwise at the first layout. (Before S4-3b the fit could stay
+    // pending until the next resize, so a soft keyboard opening later made the view jump.)
+    if (_viewport.isEmpty) {
+      _pendingFit = true;
+    } else {
+      _pendingFit = false;
+      final b = doc.scene.contentBounds;
+      _view = b == null ? se.ViewTransform(ox: _viewport.width / 2, oy: _viewport.height / 2) : se.ViewTransform.fit(b, _viewport.width, _viewport.height);
+    }
     _bumpScene();
     for (final p in se.assetDiagnostics(doc.scene, doc.assets)) {
       _notice(EditorNotice('${p.status == se.AssetStatus.missing ? 'An image is missing' : 'An image is damaged'} (${p.reason}). Its placeholder is kept; nothing was removed.', isError: true));
@@ -279,17 +287,52 @@ class SketchEditorController extends ChangeNotifier {
   double get pixelRatio => _pixelRatio;
 
   /// Called by the canvas on layout.
+  ///
+  /// Changes are told apart (S4-3b): a new pixel ratio invalidates the cache; a new size alone (a soft keyboard, a
+  /// window resize, rotation) keeps it, and it keeps serving as long as its bitmaps cover the new viewport (otherwise
+  /// it is recaptured at idle). The view is not moved, except to keep a text field that is being edited visible.
   void setViewport(ui.Size size, double pixelRatio) {
     if (size == _viewport && pixelRatio == _pixelRatio) return;
+    final ratioChanged = pixelRatio != _pixelRatio;
+    final old = _viewport;
     _viewport = size;
     _pixelRatio = pixelRatio;
+    viewportChanges++;
     if (_pendingFit && !size.isEmpty) {
       _pendingFit = false;
       final b = scene.contentBounds;
       _view = b == null ? se.ViewTransform(ox: size.width / 2, oy: size.height / 2) : se.ViewTransform.fit(b, size.width, size.height);
     }
-    cache.invalidate();
+    if (ratioChanged || old.isEmpty) cache.invalidate();
+    if (isEditingText) _keepEditingVisible();
     _bumpView(idle: true);
+  }
+
+  /// Viewport size or pixel-ratio changes seen (diagnostics and benchmarks).
+  int viewportChanges = 0;
+
+  /// Pans just enough that the text area being edited stays inside the viewport (a soft keyboard has covered the bottom
+  /// of the canvas). The caret line is what matters most, so the bottom of the edited element is kept in view first.
+  void _keepEditingVisible() {
+    final e = _editEl;
+    if (e == null || _viewport.isEmpty) return;
+    final b = (_preview ?? scene).documentBounds(e.id);
+    if (b == null) return;
+    const margin = 16.0;
+    final (_, top) = _view.toScreen(b.left, b.top);
+    final (_, bottom) = _view.toScreen(b.right, b.bottom);
+    var dy = 0.0;
+    if (bottom > _viewport.height - margin) dy = _viewport.height - margin - bottom;
+    // Never push the top of the element above the canvas when the element fits.
+    if (top + dy < margin && bottom - top <= _viewport.height - 2 * margin) dy = margin - top;
+    if (dy != 0) _view = _view.panned(0, dy);
+  }
+
+  /// Called by the text field when its content grows (a new line) so the caret stays visible above a soft keyboard.
+  void ensureEditingVisible() {
+    final before = _view;
+    _keepEditingVisible();
+    if (!identical(before, _view)) _bumpView(idle: true);
   }
 
   void setView(se.ViewTransform v) {
@@ -1625,7 +1668,7 @@ class SketchEditorController extends ChangeNotifier {
   bool get cacheUpToDate {
     final st = cache.stateFor(scene);
     final selectionLive = _selectionIndices().every((i) => st != null && i >= st.liveStart && i < st.liveEnd);
-    return st != null && cache.isSharpAt(_view) && selectionLive && st.liveCount <= cache.maxLive ~/ 2;
+    return st != null && cache.isSharpAt(_view) && selectionLive && st.liveCount <= cache.maxLive ~/ 2 && cache.canServe(scene, _view, _viewport, _pixelRatio);
   }
 
   bool _captureAgain = false;

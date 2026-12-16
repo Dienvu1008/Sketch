@@ -93,3 +93,7 @@ Another cache layer is added only if that evidence shows a meaningful user-visib
   - Deep zoom-out and return at 10,000 elements took **2.1 to 2.7 s** until sharp, with worst frames of 196 to 470 ms (Windows: 0.7 to 1.1 s).
   - Opening a text field showed the soft keyboard, which resized the canvas; the cache was invalidated (cache 0 MB, p50 31 ms while typing at 10,000 elements).
   - The overview bitmap is still not implemented, as decided. This device data is the stronger evidence the owner asked for, and is reported for the next decision.
+
+## S4-3b: viewport changes (status unchanged: Proposed)
+
+- **Viewport:** a size change alone no longer invalidates the cache; it serves while its bitmaps cover the new viewport. A new pixel ratio still invalidates. On the Note10+ (one run), typing with the soft keyboard open went from 8 to 15 vector frames and a 0 MB cache to all frames from the cache. See `docs/sketch/S4-3b-report.md`.
