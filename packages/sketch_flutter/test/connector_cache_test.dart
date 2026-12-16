@@ -102,7 +102,7 @@ void main() {
     final viaCache = await pixels(t, size, (cv) => CommittedLayerPainter(c).paint(cv, size));
     final viaVector = await pixels(t, size, (cv) {
       cv.drawRect(Offset.zero & size, Paint()..color = const Color(0xFFFFFFFF));
-      se.walkScene(c.committedScene, FlutterRenderSink(cv, c.view), options: se.RenderOptions(transformOf: c.dragTransform));
+      se.walkScene(c.committedScene, FlutterRenderSink(cv, c.view), options: se.RenderOptions(transformOf: c.dragTransform, elementOverride: c.elementOverride));
     });
     expect(maxDiff(viaCache, viaVector), lessThanOrEqualTo(4), reason: why);
   }
@@ -165,6 +165,56 @@ void main() {
     await t.runAsync(c.captureNow);
     final after = await pixels(t, c.viewport, (cv) => CommittedLayerPainter(c).paint(cv, c.viewport));
     expect(maxDiff(before, after), lessThanOrEqualTo(4));
+  });
+
+  testWidgets('dragging a connector end: the scene is untouched until release, frames come from the cache and match vectors, one undo step', (t) async {
+    final o = await setUp(t);
+    final k = c.scene.element('k2')! as se.ConnectorElement; // r5 -> hub0, in the middle of the stack
+    c.select([k.id]);
+    await t.pump();
+    await t.runAsync(c.captureNow);
+    final scene0 = c.scene;
+    final depth = c.history.undoDepth;
+    final (ex, ey) = k.endPoint(k.end);
+    final at = Offset(ex, ey);
+    t.binding.handlePointerEvent(PointerDownEvent(pointer: 1, kind: PointerDeviceKind.mouse, position: o + at, timeStamp: const Duration(milliseconds: 10)));
+    await t.runAsync(c.captureNow);
+    // Over empty canvas, then over hub1 (an attachment target in the other layer).
+    final hub1 = c.scene.element('hub1')!.frame;
+    for (final (i, to) in [(1, at + const Offset(-60, 120)), (2, Offset(hub1.x + 5, hub1.y + 20))]) {
+      t.binding.handlePointerEvent(PointerMoveEvent(pointer: 1, kind: PointerDeviceKind.mouse, position: o + to, timeStamp: Duration(milliseconds: 10 + i * 16)));
+      await t.pump();
+      expect(c.scene, same(scene0), reason: 'no scene change per pointer move');
+      expect(c.elementOverride?.call(k.id), isNotNull);
+      await expectLikeVectors(t, 'end drag, move $i');
+    }
+    final size = c.viewport;
+    final drawn = await pixels(t, size, (cv) => CommittedLayerPainter(c).paint(cv, size));
+    final unedited = await pixels(t, size, (cv) {
+      cv.drawRect(Offset.zero & size, Paint()..color = const Color(0xFFFFFFFF));
+      se.walkScene(c.scene, FlutterRenderSink(cv, c.view));
+    });
+    expect(maxDiff(drawn, unedited), greaterThan(40), reason: 'the preview shows the moved end');
+    t.binding.handlePointerEvent(PointerUpEvent(pointer: 1, kind: PointerDeviceKind.mouse, position: o + Offset(hub1.x + 5, hub1.y + 20), timeStamp: const Duration(milliseconds: 80)));
+    await t.pump();
+    expect(c.history.undoDepth, depth + 1);
+    expect((c.scene.element(k.id)! as se.ConnectorElement).end, isA<se.AttachedEnd>().having((e) => e.elementId, 'target', 'hub1'));
+    expect(c.elementOverride, isNull);
+    await expectLikeVectors(t, 'after the end drag', mustServe: false);
+    c.undo();
+    expect(c.scene.element(k.id), same(k));
+
+    // A cancelled drag leaves nothing behind.
+    final scene1 = c.scene;
+    t.binding.handlePointerEvent(PointerDownEvent(pointer: 2, kind: PointerDeviceKind.mouse, position: o + at, timeStamp: const Duration(milliseconds: 200)));
+    t.binding.handlePointerEvent(PointerMoveEvent(pointer: 2, kind: PointerDeviceKind.mouse, position: o + at + const Offset(80, 80), timeStamp: const Duration(milliseconds: 216)));
+    await t.pump();
+    c.cancelGesture();
+    t.binding.handlePointerEvent(PointerUpEvent(pointer: 2, kind: PointerDeviceKind.mouse, position: o + at + const Offset(80, 80), timeStamp: const Duration(milliseconds: 232)));
+    await t.pump();
+    expect(c.scene, same(scene1));
+    expect(c.elementOverride, isNull);
+    await t.runAsync(c.captureNow);
   });
 
   testWidgets('deleting a connected object leaves its connectors where they were, from the cache or not', (t) async {

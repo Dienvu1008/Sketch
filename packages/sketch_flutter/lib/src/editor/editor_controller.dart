@@ -474,7 +474,21 @@ class SketchEditorController extends ChangeNotifier {
       ]);
 
   /// Handle geometry for the current selection in document space, or null when nothing editable is selected.
-  SelectionFrame? get selectionFrame => SelectionFrame.of(_preview ?? scene, _editable);
+  SelectionFrame? get selectionFrame {
+    final edit = _connectorEdit;
+    if (edit != null) return SelectionFrame.forConnector(edit);
+    return SelectionFrame.of(_preview ?? scene, _editable);
+  }
+
+  se.ConnectorElement? _connectorEdit;
+
+  /// While a connector's end or route is being dragged: the edited connector, drawn in place of the scene's one. The
+  /// scene itself does not change until the gesture ends.
+  se.Element? Function(String id)? get elementOverride {
+    final edit = _connectorEdit;
+    if (edit == null) return null;
+    return (id) => id == edit.id ? edit : null;
+  }
 
   void selectAll() {
     _selection
@@ -1076,9 +1090,17 @@ class SketchEditorController extends ChangeNotifier {
               : h.isEndpoint
               ? f.endpointOp(scene, h, _grabbed(f, h, doc), snap: constrain)
               : f.resizeOp(scene, h, _grabbed(f, h, doc), proportional: _keepsAspect(f) ? !constrain : constrain);
-      final fitted = op == null ? null : _refitText(op, h, f.oriented);
-      _previewOp = fitted;
-      _preview = fitted?.apply(scene).scene;
+      if (f.isConnector) {
+        // Connector edits are previewed without building a new scene: the edited connector is drawn in place of the
+        // scene's one (elementOverride), so nothing is copied or re-resolved per pointer move and the cache state
+        // stays valid. The single operation is applied when the gesture ends.
+        _previewOp = op;
+        _connectorEdit = op is se.ReplaceElement ? op.element as se.ConnectorElement : null;
+      } else {
+        final fitted = op == null ? null : _refitText(op, h, f.oriented);
+        _previewOp = fitted;
+        _preview = fitted?.apply(scene).scene;
+      }
     } on se.OperationRejected {
       // e.g. the box would flip: keep the last valid preview
     }
@@ -1196,6 +1218,7 @@ class SketchEditorController extends ChangeNotifier {
         _handle = null;
         _handleFrame = null;
         _connectTarget = null;
+        _connectorEdit = null;
         if (op != null) {
           _apply(op);
         } else {
@@ -1242,6 +1265,7 @@ class SketchEditorController extends ChangeNotifier {
     _creatingConnector = null;
     _connStart = null;
     _connectTarget = null;
+    _connectorEdit = null;
     _preview = null;
     _previewOp = null;
     _handle = null;
@@ -1319,7 +1343,8 @@ class SketchEditorController extends ChangeNotifier {
   /// The end for the pointer at [doc]: attached to the object under it (at a side midpoint within [anchorSnap] screen
   /// pixels, otherwise at the boundary point towards the pointer), or free. Free ends are local to [frame].
   se.ConnectorEnd _endAt((double, double) doc, se.Frame frame) {
-    final target = se.Connectors.targetAt(scene, doc.$1, doc.$2, tolerance: 4 / _view.scale);
+    // Indexed: one point query per pointer move against a scene that does not change during the gesture.
+    final target = se.Connectors.targetAtIndexed(scene, doc.$1, doc.$2, tolerance: 4 / _view.scale);
     _connectTarget = target;
     if (target != null) {
       var (u, v) = se.Connectors.anchorToward(scene, target, doc.$1, doc.$2);
@@ -1749,6 +1774,20 @@ class SketchEditorController extends ChangeNotifier {
     final pending = _gesture == _Gesture.pressing ? _pendingId : null;
     final replaces = pending != null && !_pendingWasSelected && !additive;
     final picked = replaces ? {pending} : {..._selection, if (pending != null) pending};
+    // Asked for on every frame of a gesture; the answer only changes with the scene, the picked ids or the drag set.
+    final dragIds = _gesture == _Gesture.dragging ? _dragIds : null;
+    final memo = _selIdxMemo;
+    if (memo != null && identical(memo.scene, scene) && identical(memo.drag, dragIds) && memo.picked.length == picked.length && memo.picked.containsAll(picked)) {
+      return memo.indices;
+    }
+    final indices = _computeSelectionIndices(picked);
+    _selIdxMemo = (scene: scene, picked: picked, drag: dragIds, indices: indices);
+    return indices;
+  }
+
+  ({se.Scene scene, Set<String> picked, Set<String>? drag, List<int> indices})? _selIdxMemo;
+
+  List<int> _computeSelectionIndices(Set<String> picked) {
     // Members of a frame move with it, so they must be live too; during a drag, everything that moves.
     final moving = {...se.Frames.withMembers(scene, picked), if (_gesture == _Gesture.dragging) ..._dragIds};
     // Connectors attached to what moves are redrawn with it (ADR-0015), so they are live too.
@@ -1950,7 +1989,8 @@ class CommittedLayerPainter extends CustomPainter {
   @override
   void paint(ui.Canvas canvas, ui.Size size) {
     if (c.shouldServeProxy()) {
-      c.cache.paint(canvas, size, c.committedScene, c.view, paths: c.paths, images: images ?? c.images, transformOf: c.dragTransform, live: _live, background: background);
+      c.cache.paint(canvas, size, c.committedScene, c.view,
+          paths: c.paths, images: images ?? c.images, transformOf: c.dragTransform, elementOverride: c.elementOverride, live: _live, background: background);
       c.proxyFrames++;
       return;
     }
@@ -1959,7 +1999,8 @@ class CommittedLayerPainter extends CustomPainter {
     final sink = FlutterRenderSink(canvas, v, paths: c.paths, images: images ?? c.images);
     se.walkScene(c.committedScene, sink,
         options:
-            se.RenderOptions(viewRect: v.visibleDocument(size.width, size.height), lodTolerance: c.lod.toleranceFor(v.scale), transformOf: c.dragTransform));
+            se.RenderOptions(
+                viewRect: v.visibleDocument(size.width, size.height), lodTolerance: c.lod.toleranceFor(v.scale), transformOf: c.dragTransform, elementOverride: c.elementOverride));
     c.vectorFrames++;
   }
 

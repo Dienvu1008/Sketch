@@ -181,6 +181,13 @@ class Connectors {
     return null;
   }
 
+  /// [targetAt] through a [ConnectorTargetIndex] of [s], built on first use and kept while [s] is the same object. A
+  /// connector gesture queries one point per pointer move against an unchanged scene, so the index is built once per
+  /// gesture (or less) and each query looks at the elements near the point only.
+  static String? targetAtIndexed(Scene s, double x, double y, {double tolerance = 0}) => (_indexes[s] ??= ConnectorTargetIndex(s)).at(x, y, tolerance: tolerance);
+
+  static final Expando<ConnectorTargetIndex> _indexes = Expando('connector target index');
+
   /// Ids of the connectors with an end attached to one of [topLevelIds] or to anything inside them. Their drawing
   /// depends on those elements: a cache must treat them as live while those elements move.
   static Set<String> attachedTo(Scene s, Set<String> topLevelIds) {
@@ -258,6 +265,79 @@ class Connectors {
   }
 }
 
+/// A uniform grid over the document bounds of the elements [Connectors.targetAt] considers (top-level, eligible, in a
+/// visible layer), for repeated point queries against one scene. Same answer as [Connectors.targetAt]: the candidate
+/// with the highest paint position whose box (grown by the tolerance) contains the point.
+///
+/// Why a grid: queries are single points, elements on a board are of similar size and spread out, and the scene does
+/// not change during the gesture. Elements covering more than [maxCellsPerElement] cells are kept in a short list that
+/// every query checks, so a few huge objects do not fill the grid.
+class ConnectorTargetIndex {
+  ConnectorTargetIndex(Scene s, {this.cellSize = 256, this.maxCellsPerElement = 256}) {
+    var paint = 0;
+    for (final layer in s.layers) {
+      for (final id in layer.elementIds) {
+        final z = paint++;
+        if (!layer.visible) continue;
+        final e = s.elements[id];
+        if (!Connectors.isEligibleTarget(e)) continue;
+        final m = e!.frame.toAffine();
+        final inv = m.invert();
+        final box = geometryBox(e);
+        if (inv == null || box == null) continue;
+        final t = _Target(id, z, inv, box);
+        final b = m.applyToRect(box);
+        final x0 = (b.left / cellSize).floor(), x1 = (b.right / cellSize).floor();
+        final y0 = (b.top / cellSize).floor(), y1 = (b.bottom / cellSize).floor();
+        if ((x1 - x0 + 1) * (y1 - y0 + 1) > maxCellsPerElement) {
+          _large.add(t);
+          continue;
+        }
+        for (var cx = x0; cx <= x1; cx++) {
+          for (var cy = y0; cy <= y1; cy++) {
+            (_cells[_key(cx, cy)] ??= []).add(t);
+          }
+        }
+      }
+    }
+  }
+
+  final double cellSize;
+  final int maxCellsPerElement;
+  final Map<int, List<_Target>> _cells = {};
+  final List<_Target> _large = [];
+
+  static int _key(int cx, int cy) => (cx << 32) ^ (cy & 0xFFFFFFFF);
+
+  /// The topmost eligible element whose box, grown by [tolerance], contains document point ([x], [y]), or null.
+  String? at(double x, double y, {double tolerance = 0}) {
+    _Target? best;
+    void test(_Target t) {
+      if (best != null && t.z <= best!.z) return;
+      final (lx, ly) = t.inv.apply(x, y);
+      if (t.box.inflate(tolerance).containsPoint(lx, ly)) best = t;
+    }
+
+    final x0 = ((x - tolerance) / cellSize).floor(), x1 = ((x + tolerance) / cellSize).floor();
+    final y0 = ((y - tolerance) / cellSize).floor(), y1 = ((y + tolerance) / cellSize).floor();
+    for (var cx = x0; cx <= x1; cx++) {
+      for (var cy = y0; cy <= y1; cy++) {
+        final list = _cells[_key(cx, cy)];
+        if (list != null) list.forEach(test);
+      }
+    }
+    _large.forEach(test);
+    return best?.id;
+  }
+}
+
+class _Target {
+  _Target(this.id, this.z, this.inv, this.box);
+  final String id;
+  final int z;
+  final Affine inv;
+  final Rect box;
+}
 /// The follow step of [Operation.apply]: connectors whose attached elements (or their groups) were changed, added or
 /// removed by the operation get their resolved end positions updated, in the same working copy. An end whose target was
 /// removed becomes free at its last position. Returns the inverses (the previous connector objects), so the change is

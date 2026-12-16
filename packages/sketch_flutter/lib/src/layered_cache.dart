@@ -277,6 +277,7 @@ class LayeredSceneCache {
       {required PathCache paths,
       SketchImageResolver? images,
       se.Affine? Function(String id)? transformOf,
+      se.Element? Function(String id)? elementOverride,
       void Function(ui.Canvas)? live,
       ui.Color background = const ui.Color(0xFFFFFFFF)}) {
     final s = stateFor(scene)!;
@@ -288,7 +289,7 @@ class LayeredSceneCache {
     }
     if (s.liveCount > 0) {
       se.walkScene(sliceScene(scene, s.order.sublist(s.liveStart, s.liveEnd)), FlutterRenderSink(canvas, view, paths: paths, images: images),
-          options: se.RenderOptions(viewRect: view.visibleDocument(size.width, size.height), transformOf: transformOf));
+          options: se.RenderOptions(viewRect: view.visibleDocument(size.width, size.height), transformOf: transformOf, elementOverride: elementOverride));
     }
     live?.call(canvas);
     final a = _above!.image;

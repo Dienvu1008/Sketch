@@ -133,16 +133,20 @@ class SelectionFrame {
   /// True when this frame shows endpoint handles instead of box handles.
   bool get isLine => endpoints != null;
 
+  /// The frame of connector [e] alone. Connectors are top-level, so their frame is their whole document transform and
+  /// no scene lookup is needed (used for the preview of a connector edit, which has no scene of its own).
+  static SelectionFrame? forConnector(se.ConnectorElement e) {
+    final b = se.geometryBox(e);
+    if (b == null || !b.isFinite) return null;
+    return SelectionFrame._([e.id], b, e.frame.toAffine(), oriented: true, rotatable: false, endpoints: (e.endPoint(e.start), e.endPoint(e.end)), connector: e);
+  }
+
   static SelectionFrame? of(se.Scene scene, List<String> ids) {
     if (ids.isEmpty) return null;
     final rotatable = !ids.any((id) => scene.element(id) is se.FrameElement);
     if (ids.length == 1) {
       final e = scene.element(ids.single);
-      if (e is se.ConnectorElement) {
-        final b = se.geometryBox(e);
-        final ends = (e.endPoint(e.start), e.endPoint(e.end));
-        if (b != null && b.isFinite) return SelectionFrame._(ids, b, scene.documentAffine(e.id), oriented: true, rotatable: false, endpoints: ends, connector: e);
-      }
+      if (e is se.ConnectorElement) return forConnector(e);
       if (se.Transforms.hasEndpoints(e)) {
         final b = se.geometryBox(e!);
         final ends = se.Transforms.endpoints(scene, e.id);

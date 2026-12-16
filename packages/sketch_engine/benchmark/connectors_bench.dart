@@ -62,8 +62,8 @@ void main() {
   }
 
   p('connectors_bench ${DateTime.now().toIso8601String()}  ${Platform.operatingSystem} ${Platform.operatingSystemVersion}  cpus=${Platform.numberOfProcessors}');
-  p('Microseconds per call. "plain" has no connectors; "2 %" has 2 % of n connectors plus a hub with five.');
-  p('${'n'.padLeft(6)} ${'scene'.padLeft(6)} ${'move unconnected'.padLeft(17)} ${'move hub (5)'.padLeft(13)} ${'resize hub'.padLeft(11)} ${'delete hub'.padLeft(11)} ${'undo delete'.padLeft(12)} ${'load JSON ms'.padLeft(13)} ${'cull walk'.padLeft(10)} ${'hit point'.padLeft(10)}');
+  p('Microseconds per call (index build: ms). "plain" has no connectors; "2 %" has 2 % of n connectors plus a hub with five.');
+  p('${'n'.padLeft(6)} ${'scene'.padLeft(6)} ${'move unconnected'.padLeft(17)} ${'move hub (5)'.padLeft(13)} ${'resize hub'.padLeft(11)} ${'delete hub'.padLeft(11)} ${'undo delete'.padLeft(12)} ${'load JSON ms'.padLeft(13)} ${'cull walk'.padLeft(10)} ${'hit point'.padLeft(10)} ${'target linear'.padLeft(14)} ${'target index'.padLeft(13)} ${'index build'.padLeft(12)} ${'preview apply'.padLeft(14)}');
   for (final n in [2000, 10000, 50000]) {
     for (final withConnectors in [false, true]) {
       final s = scene(n, connectors: withConnectors);
@@ -96,7 +96,20 @@ void main() {
       final cull = avgUs(20, (i) => walkScene(ed.scene, _NullSink(), options: RenderOptions(viewRect: Rect(side / 3, side / 3, side / 3 + 1000, side / 3 + 700))));
       final ht = SceneHitTester(ed.scene);
       final hit = avgUs(100, (i) => ht.hitPoint(side * (i % 10) / 10, side * (i ~/ 10) / 10, radius: 6));
-      p('${n.toString().padLeft(6)} ${(withConnectors ? '2 %' : 'plain').padLeft(6)} ${moveLoose.toStringAsFixed(0).padLeft(17)} ${moveHub.toStringAsFixed(0).padLeft(13)} ${resizeHub.toStringAsFixed(0).padLeft(11)} ${(del / 20).toStringAsFixed(0).padLeft(11)} ${(undo / 20).toStringAsFixed(0).padLeft(12)} ${load.toStringAsFixed(1).padLeft(13)} ${cull.toStringAsFixed(0).padLeft(10)} ${hit.toStringAsFixed(0).padLeft(10)}');
+      // Connector-end drag, per pointer move: the attachment target under the pointer, and (before S4-4 B1) the preview
+      // scene built by applying the edit.
+      final q = [for (var i = 0; i < 200; i++) (side * ((i * 37) % 200) / 200, side * ((i * 91) % 200) / 200)];
+      final linear = avgUs(200, (i) => Connectors.targetAt(ed.scene, q[i % 200].$1, q[i % 200].$2, tolerance: 4));
+      final sw2 = Stopwatch()..start();
+      final index = ConnectorTargetIndex(ed.scene);
+      final build = sw2.elapsedMicroseconds / 1000;
+      final indexed = avgUs(2000, (i) => index.at(q[i % 200].$1, q[i % 200].$2, tolerance: 4));
+      var preview = 0.0;
+      if (withConnectors) {
+        final k = ed.scene.element('k0')! as ConnectorElement;
+        preview = avgUs(50, (i) => ReplaceElement(k.copyWith(end: FreeEnd(i.toDouble(), 5))).apply(ed.scene));
+      }
+      p('${n.toString().padLeft(6)} ${(withConnectors ? '2 %' : 'plain').padLeft(6)} ${moveLoose.toStringAsFixed(0).padLeft(17)} ${moveHub.toStringAsFixed(0).padLeft(13)} ${resizeHub.toStringAsFixed(0).padLeft(11)} ${(del / 20).toStringAsFixed(0).padLeft(11)} ${(undo / 20).toStringAsFixed(0).padLeft(12)} ${load.toStringAsFixed(1).padLeft(13)} ${cull.toStringAsFixed(0).padLeft(10)} ${hit.toStringAsFixed(0).padLeft(10)} ${linear.toStringAsFixed(0).padLeft(14)} ${indexed.toStringAsFixed(1).padLeft(13)} ${build.toStringAsFixed(1).padLeft(12)} ${(withConnectors ? preview.toStringAsFixed(0) : '-').padLeft(14)}');
     }
   }
   Directory('results').createSync(recursive: true);

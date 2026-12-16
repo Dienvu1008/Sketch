@@ -78,7 +78,7 @@ abstract interface class RenderSink {
 }
 
 class RenderOptions {
-  const RenderOptions({this.viewRect, this.lodTolerance = 0, this.includeHiddenLayers = false, this.minElementExtent = 0, this.transformOf});
+  const RenderOptions({this.viewRect, this.lodTolerance = 0, this.includeHiddenLayers = false, this.minElementExtent = 0, this.transformOf, this.elementOverride});
 
   /// Only elements whose document bounds overlap this rectangle are drawn (null: everything).
   final Rect? viewRect;
@@ -96,6 +96,11 @@ class RenderOptions {
   /// A temporary document-space transform for a top-level element, applied while drawing only (for example the offset
   /// of a selection being dragged). Null or a null result: drawn where it is. The scene is not modified.
   final Affine? Function(String id)? transformOf;
+
+  /// A temporary replacement for a top-level element, drawn in its place (same id, same z position) instead of the
+  /// scene's element: for example the connector whose end is being dragged. Null or a null result: the scene's element.
+  /// The scene is not modified.
+  final Element? Function(String id)? elementOverride;
 }
 
 class WalkStats {
@@ -110,7 +115,7 @@ WalkStats walkScene(Scene scene, RenderSink sink, {RenderOptions options = const
   for (final layer in scene.layers) {
     if (!layer.visible && !options.includeHiddenLayers) continue;
     for (final id in layer.elementIds) {
-      _walk(scene, scene.elements[id], options.transformOf?.call(id) ?? Affine.identity, layer.opacity, sink, options, stats);
+      _walk(scene, options.elementOverride?.call(id) ?? scene.elements[id], options.transformOf?.call(id) ?? Affine.identity, layer.opacity, sink, options, stats);
     }
   }
   return stats;

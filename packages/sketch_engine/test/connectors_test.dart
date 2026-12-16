@@ -367,6 +367,49 @@ void main() {
       expect(svg, contains('<path'));
     });
 
+    test('the target index gives the same answer as the linear search: rotation, overlap, hidden layers, huge objects, tolerance', () {
+      final rng = math.Random(11);
+      Element el(int i) {
+        final x = rng.nextDouble() * 3000 - 500, y = rng.nextDouble() * 3000 - 500, rot = rng.nextDouble() < 0.3 ? rng.nextDouble() * 3 : 0.0;
+        return switch (i % 6) {
+          0 => InkStrokeElement(id: 'i$i', ink: InkData.fromSamples(const [StrokeSample(0, 0, 0), StrokeSample(30, 10, 8000)]), frame: Frame(x, y)),
+          1 => TextElement(id: 'i$i', text: 't', width: 80, height: 30, frame: Frame(x, y, rot)),
+          2 => box('i$i', x, y, kind: ShapeKind.line, points: const [0, 0, 50, 20]),
+          _ => box('i$i', x, y, w: 20 + rng.nextDouble() * 200, h: 20 + rng.nextDouble() * 150, rot: rot, kind: i % 6 == 3 ? ShapeKind.ellipse : ShapeKind.rectangle),
+        };
+      }
+
+      final a = [for (var i = 0; i < 600; i++) el(i)];
+      final b = [for (var i = 600; i < 900; i++) el(i), box('huge', -2000, -2000, w: 9000, h: 9000)];
+      final c = [for (var i = 900; i < 1000; i++) el(i)];
+      final s = Scene(layers: [
+        Layer(id: 'A', elementIds: [for (final e in a) e.id]),
+        Layer(id: 'B', elementIds: [for (final e in b) e.id]),
+        Layer(id: 'C', visible: false, elementIds: [for (final e in c) e.id]),
+      ], elements: {
+        for (final e in [...a, ...b, ...c]) e.id: e
+      });
+      final index = ConnectorTargetIndex(s);
+      for (var k = 0; k < 4000; k++) {
+        final x = rng.nextDouble() * 4000 - 1000, y = rng.nextDouble() * 4000 - 1000, tol = [0.0, 4.0, 30.0][k % 3];
+        expect(index.at(x, y, tolerance: tol), Connectors.targetAt(s, x, y, tolerance: tol), reason: '($x, $y) tolerance $tol');
+      }
+      expect(Connectors.targetAtIndexed(s, -1500, -1500), 'huge');
+    });
+
+    test('elementOverride draws a replacement in place, without changing the scene', () {
+      final base = sceneOf([box('a', 0, 0), box('b', 300, 0), box('top', 150, -50)]);
+      final s = (SketchEditor(base)..apply(Connectors.create(base, conn(base, 'c', 'a', 'b'), layerId: 'L'))).scene;
+      final c = s.element('c')! as ConnectorElement;
+      final moved = c.copyWith(end: const FreeEnd(200, 300));
+      final rec = RecordingSink();
+      walkScene(s, rec, options: RenderOptions(elementOverride: (id) => id == 'c' ? moved : null));
+      expect(rec.events.where((e) => e.startsWith('begin')).toList(), ['begin a', 'begin b', 'begin c', 'begin top'], reason: 'same z position');
+      final path = rec.paths[2];
+      expect(path.coords.sublist(path.coords.length - 2), [200, 300]);
+      expect(s.element('c'), same(c));
+    });
+
     test('resolution is deterministic', () {
       final base = sceneOf([box('a', 0, 0, rot: 0.3), box('b', 300, 80, rot: -1.1)]);
       final c1 = conn(base, 'c', 'a', 'b', ua: (0.8, 1), ub: (0, 0.2)).copyWith(routing: ConnectorRouting.orthogonal);

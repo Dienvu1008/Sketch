@@ -1,9 +1,9 @@
-connectors_bench 2026-12-16T13:31:18.343702  windows "Windows 11 Pro" 10.0 (Build 26300)  cpus=12
-Microseconds per call. "plain" has no connectors; "2 %" has 2 % of n connectors plus a hub with five.
-     n  scene  move unconnected  move hub (5)  resize hub  delete hub  undo delete  load JSON ms  cull walk  hit point
-  2000  plain               179           163         163         273          181           6.4       1146        105
-  2000    2 %               165           170         170         303          185           7.7       1128        106
- 10000  plain              1501          1427        1491        2183         1512          38.1       2322        559
- 10000    2 %              1462          1465        1495        2335         1537          41.2       2348        545
- 50000  plain              9722          9457        9514       12823        10365         198.5       8765       3885
- 50000    2 %              9640          9849        9953       13677        10285         219.1       9393       3688
+connectors_bench 2026-12-16T14:24:27.710165  windows "Windows 11 Pro" 10.0 (Build 26300)  cpus=12
+Microseconds per call (index build: ms). "plain" has no connectors; "2 %" has 2 % of n connectors plus a hub with five.
+     n  scene  move unconnected  move hub (5)  resize hub  delete hub  undo delete  load JSON ms  cull walk  hit point  target linear  target index  index build  preview apply
+  2000  plain               250           217         176         377          238           8.4       1457        115             64           0.1          0.1              -
+  2000    2 %               195           281         193         404          254           8.3       1256        143             40           0.1          0.1             68
+ 10000  plain              1828          1713        1773        2731         2104          45.0       2634        550            162           0.1          0.7              -
+ 10000    2 %              1795          1893        1755        2801         1709          51.0       3085        650            236           0.1          0.9            820
+ 50000  plain             11349         11696       11271       16396        12558         226.7       9895       4319           1682           0.1          4.4              -
+ 50000    2 %             11508         11545       11425       17111        12590         272.9      11760       4545           1518           0.8          4.6           4823
