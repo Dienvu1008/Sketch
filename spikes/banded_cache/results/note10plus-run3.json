@@ -1,0 +1,302 @@
+{
+  "environment": {
+    "when": "2026-12-16T15:41:44.444465",
+    "os": "android",
+    "osVersion": "SP1A.210812.016.N975FXXS9HWHB",
+    "buildMode": "profile",
+    "devicePixelRatio": 4.0,
+    "logicalSize": [
+      360.0,
+      725.0
+    ],
+    "displayRefreshHz": 60.000003814697266,
+    "scene": "S4-4 connector scene without images (editorScene: strokes, partly translucent, shapes, text, notes, frames) plus 2 % connectors and a hub with five; the hub is dragged",
+    "driver": "synthetic: the hub translation changes once per frame; no pointer events, no editor (committed layer only)"
+  },
+  "results": [
+    {
+      "scenario": "vector frames, n=2000",
+      "frames": 109,
+      "fps": 54.2,
+      "totalMs": {
+        "n": 109,
+        "avg": 19.04,
+        "p50": 14.97,
+        "p90": 23.7,
+        "p95": 49.24,
+        "p99": 65.07,
+        "max": 92.91
+      },
+      "rasterMs": {
+        "n": 109,
+        "avg": 11.39,
+        "p50": 9.8,
+        "p90": 14.17,
+        "p95": 20.94,
+        "p99": 38.28,
+        "max": 52.82
+      },
+      "buildMs": {
+        "n": 109,
+        "avg": 5.65,
+        "p50": 4.31,
+        "p90": 8.8,
+        "p95": 12.11,
+        "p99": 24.95,
+        "max": 27.6
+      },
+      "over16_7ms": 39,
+      "over33ms": 8,
+      "rssMB": 245.0,
+      "memAvailableMB": 2749.0
+    },
+    {
+      "scenario": "banded capture, n=2000",
+      "liveElements": 6,
+      "zSpan": 117,
+      "segments": 5,
+      "bands": 3,
+      "bandsWithImage": 3,
+      "liveSegments": 2,
+      "captureMs": 80.1,
+      "bandMB": 47.8,
+      "rssMBDelta": 87.0,
+      "memAvailableMB": 2664.0,
+      "maxChannelDiffVsVector": 64,
+      "pixelsDifferingOver8": 332,
+      "diffBoundsPx": [
+        2,
+        0,
+        1223,
+        1792
+      ]
+    },
+    {
+      "scenario": "banded frames, n=2000",
+      "frames": 120,
+      "fps": 59.8,
+      "totalMs": {
+        "n": 117,
+        "avg": 8.1,
+        "p50": 7.62,
+        "p90": 9.97,
+        "p95": 10.71,
+        "p99": 17.51,
+        "max": 19.82
+      },
+      "rasterMs": {
+        "n": 117,
+        "avg": 4.21,
+        "p50": 3.94,
+        "p90": 5.89,
+        "p95": 6.32,
+        "p99": 8.63,
+        "max": 17.25
+      },
+      "buildMs": {
+        "n": 117,
+        "avg": 1.27,
+        "p50": 1.24,
+        "p90": 1.61,
+        "p95": 1.79,
+        "p99": 2.63,
+        "max": 2.72
+      },
+      "over16_7ms": 2,
+      "over33ms": 0,
+      "rssMB": 356.0,
+      "memAvailableMB": 2535.0
+    },
+    {
+      "scenario": "contiguous live range (production structure, maxLive ignored), n=2000",
+      "liveElements": 117,
+      "bandMB": 31.9,
+      "maxChannelDiffVsVector": 64,
+      "pixelsDifferingOver8": 333,
+      "diffBoundsPx": [
+        2,
+        0,
+        1223,
+        1792
+      ]
+    },
+    {
+      "scenario": "contiguous live range frames, n=2000",
+      "frames": 120,
+      "fps": 59.9,
+      "totalMs": {
+        "n": 116,
+        "avg": 9.44,
+        "p50": 9.08,
+        "p90": 12.61,
+        "p95": 13.07,
+        "p99": 15.05,
+        "max": 15.18
+      },
+      "rasterMs": {
+        "n": 116,
+        "avg": 4.74,
+        "p50": 4.3,
+        "p90": 6.81,
+        "p95": 7.56,
+        "p99": 10.62,
+        "max": 10.65
+      },
+      "buildMs": {
+        "n": 116,
+        "avg": 2.14,
+        "p50": 1.97,
+        "p90": 2.84,
+        "p95": 3.04,
+        "p99": 4.58,
+        "max": 5.89
+      },
+      "over16_7ms": 0,
+      "over33ms": 0,
+      "rssMB": 357.0,
+      "memAvailableMB": 2497.0
+    },
+    {
+      "scenario": "vector frames, n=10000",
+      "frames": 58,
+      "fps": 28.8,
+      "totalMs": {
+        "n": 55,
+        "avg": 49.85,
+        "p50": 48.09,
+        "p90": 60.2,
+        "p95": 60.88,
+        "p99": 65.44,
+        "max": 67.83
+      },
+      "rasterMs": {
+        "n": 55,
+        "avg": 23.59,
+        "p50": 22.71,
+        "p90": 30.57,
+        "p95": 33.94,
+        "p99": 36.29,
+        "max": 39.67
+      },
+      "buildMs": {
+        "n": 55,
+        "avg": 24.32,
+        "p50": 23.65,
+        "p90": 30.73,
+        "p95": 31.23,
+        "p99": 32.55,
+        "max": 33.9
+      },
+      "over16_7ms": 55,
+      "over33ms": 55,
+      "rssMB": 274.0,
+      "memAvailableMB": 2559.0
+    },
+    {
+      "scenario": "banded capture, n=10000",
+      "liveElements": 6,
+      "zSpan": 1419,
+      "segments": 5,
+      "bands": 3,
+      "bandsWithImage": 3,
+      "liveSegments": 2,
+      "captureMs": 80.5,
+      "bandMB": 47.8,
+      "rssMBDelta": 88.0,
+      "memAvailableMB": 2560.0,
+      "maxChannelDiffVsVector": 64,
+      "pixelsDifferingOver8": 664,
+      "diffBoundsPx": [
+        10,
+        698,
+        1437,
+        2894
+      ]
+    },
+    {
+      "scenario": "banded frames, n=10000",
+      "frames": 120,
+      "fps": 59.8,
+      "totalMs": {
+        "n": 115,
+        "avg": 12.34,
+        "p50": 11.47,
+        "p90": 15.55,
+        "p95": 18.26,
+        "p99": 27.81,
+        "max": 28.16
+      },
+      "rasterMs": {
+        "n": 115,
+        "avg": 4.8,
+        "p50": 4.27,
+        "p90": 6.41,
+        "p95": 8.48,
+        "p99": 13.69,
+        "max": 19.41
+      },
+      "buildMs": {
+        "n": 115,
+        "avg": 5.03,
+        "p50": 4.82,
+        "p90": 5.95,
+        "p95": 6.56,
+        "p99": 8.19,
+        "max": 10.15
+      },
+      "over16_7ms": 8,
+      "over33ms": 0,
+      "rssMB": 386.0,
+      "memAvailableMB": 2500.0
+    },
+    {
+      "scenario": "contiguous live range (production structure, maxLive ignored), n=10000",
+      "liveElements": 1419,
+      "bandMB": 31.9,
+      "maxChannelDiffVsVector": 64,
+      "pixelsDifferingOver8": 635,
+      "diffBoundsPx": [
+        10,
+        698,
+        1437,
+        2894
+      ]
+    },
+    {
+      "scenario": "contiguous live range frames, n=10000",
+      "frames": 116,
+      "fps": 57.8,
+      "totalMs": {
+        "n": 111,
+        "avg": 16.78,
+        "p50": 14.95,
+        "p90": 24.02,
+        "p95": 29.9,
+        "p99": 32.88,
+        "max": 34.43
+      },
+      "rasterMs": {
+        "n": 111,
+        "avg": 7.58,
+        "p50": 6.6,
+        "p90": 12.28,
+        "p95": 14.9,
+        "p99": 17.45,
+        "max": 21.09
+      },
+      "buildMs": {
+        "n": 111,
+        "avg": 7.01,
+        "p50": 6.52,
+        "p90": 8.4,
+        "p95": 12.07,
+        "p99": 15.16,
+        "max": 16.9
+      },
+      "over16_7ms": 35,
+      "over33ms": 1,
+      "rssMB": 397.0,
+      "memAvailableMB": 2449.0
+    }
+  ]
+}

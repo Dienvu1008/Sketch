@@ -25,5 +25,7 @@ Step 'sketch_flutter test'      'packages/sketch_flutter'   { flutter test }
 Step 'example analyze'          'example'                   { flutter analyze }
 Step 'example test'             'example'                   { flutter test }
 Step 'spike s1 test (historical)' 'spikes/s1'               { flutter test }
+Step 'spike banded_cache analyze' 'spikes/banded_cache'   { flutter analyze }
+Step 'spike banded_cache test'    'spikes/banded_cache'   { flutter test }
 
 if ($failed -gt 0) { "$failed step(s) failed"; exit 1 } else { 'all steps passed' }
