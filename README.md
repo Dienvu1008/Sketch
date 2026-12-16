@@ -16,3 +16,6 @@ Read next: `docs/sketch/S4-4-report.md`, `S4-4-connectors-proposal.md`, `S4-3b-r
 Checks: `powershell -File tools/check_all.ps1`. Benchmarks: see the report, section 10.
 
 LifeFlow test numbers quoted in S0 come from the Flowchart F0 report. They are historical, not a new baseline. A fresh baseline must be run and recorded before LifeFlow is modified for Sketch integration. LifeFlow is not touched during S1 to S4. S3 (`c4ff50d`), S4-0 (`38e0461`), S4-1 (`90324b4`), S4-2 (`4099599`) and S4-2b (`c5243ef`), S4-3 (`0b4c87c`), S4-3b (`77afa73`, `2db08ee`) and S4-4 (`f1e5531` and the connectors commit after it) are committed locally; nothing is pushed or published. Bundled font: Noto Sans 2.015 under OFL-1.1 (ADR-0017, `packages/sketch_flutter/assets/fonts/noto_sans/FONTS.md`).
+
+## License
+The project-authored code is licensed under the **Apache License 2.0** (LICENSE; each package carries its own copy). The bundled Noto Sans 2.015 font files in packages/sketch_flutter/assets/fonts/noto_sans/ are **not** Apache-2.0: they are third-party files under the SIL Open Font License 1.1, unmodified, with their license (OFL.txt), provenance and SHA-256 hashes (FONTS.md). See NOTICE. 	ools/check_licenses.dart (part of check_all) verifies all of this.

@@ -18,6 +18,7 @@ function Step($name, $dir, [scriptblock]$cmd) {
 
 Step 'engine purity'            '.'                         { dart run tools/check_engine_purity.dart }
 Step 'package boundaries'       '.'                         { dart run tools/check_boundaries.dart }
+Step 'licenses'                 '.'                         { dart run tools/check_licenses.dart }
 Step 'sketch_engine analyze'    'packages/sketch_engine'    { dart pub get | Out-Null; dart analyze }  # pub get: a fresh checkout has no package config yet
 Step 'sketch_engine test'       'packages/sketch_engine'    { dart test }
 Step 'sketch_flutter analyze'   'packages/sketch_flutter'   { flutter analyze }

@@ -1,0 +1,16 @@
+sketch_flutter
+Copyright 2026 DienVu
+
+The code of this package is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This package bundles third-party font files that are NOT covered by the Apache License:
+
+- Noto Sans 2.015 (assets/fonts/noto_sans/NotoSans-Regular.ttf, NotoSans-Bold.ttf,
+  NotoSans-Italic.ttf, NotoSans-BoldItalic.ttf), declared in pubspec.yaml as the package
+  font family "Noto Sans". Every application that depends on this package ships them.
+  Copyright 2022 The Noto Project Authors
+  (https://github.com/notofonts/latin-greek-cyrillic).
+  Licensed under the SIL Open Font License, Version 1.1: assets/fonts/noto_sans/OFL.txt
+  (declared as an asset, so applications can show it). Unmodified upstream files;
+  provenance and SHA-256 hashes in assets/fonts/noto_sans/FONTS.md.
+  "Noto is a trademark of Google LLC."
