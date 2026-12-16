@@ -1,6 +1,6 @@
 # S4-4 report: line and arrow endpoint handles, and connectors
 
-Status: implemented; approved by the owner for local commits. S4-4a is committed as `f1e5531`; S4-4b to S4-4d form the next commit. LifeFlow untouched (`172dd76`, clean). Nothing pushed. All device runs are automated with synthetic input. **The Note10+ connector benchmark was not run**: the phone was locked (`isKeyguardShowing=true`), so the Android numbers below are missing, not estimated.
+Status: implemented; approved by the owner for local commits. S4-4a is committed as `f1e5531` and S4-4b to S4-4d as `aff9330`. The Note10+ results (section 3) are recorded in a separate documentation commit. LifeFlow untouched (`172dd76`, clean). Nothing pushed. All device runs are automated with synthetic input. **The Note10+ connector benchmark was not run**: the phone was locked (`isKeyguardShowing=true`), so the Android numbers below are missing, not estimated.
 
 Decisions and design: ADR-0015, section "S4-4 implementation". The proposal (`S4-4-connectors-proposal.md`) is kept as a record and marked as superseded where the owner decided otherwise.
 
@@ -113,9 +113,47 @@ Run 1 / run 2, frame time in ms (p50 / p95 / worst), with frames from the cache 
 - **Next step:** reassess after the Note10+ connector benchmark.
 
 **Correction to the earlier figures (23 to 24 ms p50).** The first two S4-4 runs were taken while engine benchmark processes were still running on the same machine. That load raised every scenario's frame times: pan p50 was 10 ms instead of 1.8 ms. Those runs are kept, labelled, as `s4-4-connector-bench-windows-loaded-run{1,2}.json`, from a suite version without the waypoint scenario and p95. They are not representative. The ranking is the same in both: the 10,000-element hub drag and resize are the only vector fallbacks.
-### Flutter, Note10+
-**Not run yet.** The phone was locked when checked, and the rule is to run only when it is unlocked and on the launcher. The suite is approved and ready (`--dart-define=SUITE=connectors`). Automated benchmark results and manual S Pen and finger results will be reported separately. Simulated pointer results are not physical stylus validation.
+### Flutter, Note10+ (automated, profile, 2 runs, `docs/sketch/results/s4-4-connector-bench-note10plus-run{1,2}.json`)
+**Device:** SM-N975F, Android 12, 60 Hz, 360 x 677 logical, DPR 4. Both runs started with the phone unlocked and idle on the launcher; the normal app (`aff9330`) was reinstalled afterwards. **Input:** synthetic pointer events from the benchmark driver. This measures rendering and editor cost, **not physical S Pen or finger behaviour**.
 
+Run 1 / run 2, frame time in ms (p50 / p95 / worst), with frames from the cache or from vectors:
+
+| Scenario | n = 2,000 | n = 10,000 |
+|---|---|---|
+| first capture, ms until sharp | 384 / 367 | 1,753 / 1,712 |
+| pan | 6.8 / 16.1 / 20.2 and 9.1 / 24.5 / 40.3; all cache | 8.9 / 14.2 / 50.7 and 9.0 / 17.1 / 48.6; all cache |
+| drag the hub (6 live elements, z span 117 / **1,419**) | 13.5 / 23.8 / 36.8 and 14.5 / 21.0 / 26.1; all cache, 11 ms to sharp after commit | **60.6 / 77.9 / 81.5 and 61.5 / 71.8 / 76.9; 0 cache, 43 and 40 vector** |
+| resize the hub | 14.0 / 22.1 / 27.2 and 15.7 / 23.1 / 32.3; all cache | **46.4 / 80.2 / 86.3 and 43.4 / 77.4 / 91.5; 0 cache, 52 and 55 vector** |
+| drag a connector end | 12.9 / 17.0 / 23.8 and 14.7 / 20.3 / 28.5; all cache | 23.6 / 32.0 / 34.4 and 16.7 / 33.8 / 45.0; all cache, 60 and 86 frames in 2 s |
+| add and drag a waypoint | 14.9 / 22.6 / 37.2 and 16.3 / 24.3 / 56.9; all cache | 27.2 / 32.9 / 39.5 and 16.8 / 33.2 / 44.1; all cache, 60 and 88 frames in 2 s |
+| draw a connector with the tool | 10.5 / 12.2 / 21.0 and 10.7 / 15.2 / 46.2 | 8.4 / 15.0 / 49.7 and 10.5 / 17.6 / 35.0 |
+| cache memory (MB) | 42.8 | 42.8 |
+| RSS growth since load (MB) | 173 / 178 | 137 / 135 |
+| MemAvailable during the runs (MB) | 3,218 to 3,299 | 3,139 to 3,271 |
+
+Findings:
+- **The live-range fallback is a user-facing problem on the phone.** At 10,000 elements, dragging an object whose connectors span 1,419 z positions runs at about 16 fps (60 to 61 ms p50, up to 82 ms). Resizing it runs at 43 to 46 ms p50, up to 91 ms. Every frame is drawn as vectors. This meets the reassessment condition you set. I have not changed anything; it is a decision for you (section 6).
+- **Connector-end and waypoint drags at 10,000 elements are CPU-bound, not raster-bound.** They are served from the cache, but run at 17 to 27 ms p50, with 60 to 88 frames in 2 s. Each pointer move applies a preview operation to the whole scene (a 10,000-entry copy), then searches every element for an attachment target.
+- At 2,000 elements every scenario comes from the cache, at 13 to 16 ms p50 and 21 to 24 ms p95.
+- Memory is stable: about 3.2 GB available throughout, cache 42.8 MB.
+
+### Manual S Pen and finger testing
+General Sketch use with the S Pen on the Note10+ was reported positive by the owner. **Connector-specific physical checks are still open.** Everything above comes from simulated pointers and is not physical validation. Open checks, on the device checklist:
+- attach, detach and re-attach;
+- endpoint drag;
+- waypoint editing;
+- moving and resizing connected objects;
+- undo and redo;
+- finger interaction (whiteboard and sketch modes);
+- Samsung Keyboard behaviour while editing connector labels.
+
+### Decision needed after the Note10+ run
+The reassessment condition is met (section 3). Options that keep exact z-order and compositing, and do not move connectors:
+1. **Banded cache:** several live elements at non-adjacent z positions, with a cached bitmap for each band between them. This is a change to ADR-0016.
+2. **Cheaper connector-edit previews:** replace only the connector during the drag instead of copying the scene, and find targets with a spatial query. This addresses the 17 to 27 ms end and waypoint drags; it needs no ADR change.
+3. **Accept the fallback** at 10,000 elements on phones.
+
+Raising `maxLive` would not help on the phone: about 1,400 elements would be drawn as vectors every frame.
 ## 4. Limitations and open items
 - **Manual input:** S Pen, finger and keyboard behaviour with connectors is unverified; the device checklist is still with you. The 12 px midpoint snap, the 8 px creation threshold and the 48 px insert-handle spacing are provisional.
 - **Routing:** no obstacle avoidance or layout. Orthogonal routes leave through the anchor's side rounded to a document axis. The route of a rotated connector frame uses document axes.
