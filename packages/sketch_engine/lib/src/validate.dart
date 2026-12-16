@@ -4,7 +4,10 @@ import 'model.dart';
 enum Severity { error, warning }
 
 class Diagnostic {
-  const Diagnostic(this.severity, this.path, this.code, this.message);
+  const Diagnostic(this.severity, this.path, this.code, this.message, [this.details = const {}]);
+
+  /// Structured values a user interface can use with [code] (the [message] is an English diagnostic).
+  final Map<String, Object?> details;
   final Severity severity;
 
   /// Where the problem is, e.g. `elements[s12].ink.pressure[40]`.

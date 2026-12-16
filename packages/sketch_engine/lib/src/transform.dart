@@ -98,8 +98,8 @@ class Transforms {
   static void _checkUnlocked(Scene s, Iterable<String> ids) {
     for (final id in ids) {
       final e = s.elements[id];
-      if (e == null) throw OperationRejected('element $id does not exist');
-      if (e.locked) throw OperationRejected('element $id is locked');
+      if (e == null) throw OperationRejected('element $id does not exist', code: RejectionCode.notFound, details: {'id': id});
+      if (e.locked) throw OperationRejected('element $id is locked', code: RejectionCode.locked, details: {'id': id});
     }
   }
 
@@ -116,9 +116,9 @@ class Transforms {
     final ops = <Operation>[];
     for (final id in list) {
       final p = s.placementOf(id);
-      if (p == null || !p.isLayer) throw OperationRejected('$id is not a top-level element');
+      if (p == null || !p.isLayer) throw OperationRejected('$id is not a top-level element', code: RejectionCode.notTopLevel, details: {'id': id});
       final e = s.elements[id]!;
-      if (e is FrameElement) throw OperationRejected('frames do not rotate');
+      if (e is FrameElement) throw OperationRejected('frames do not rotate', code: RejectionCode.frameNotRotatable);
       final (nx, ny) = _rotate(e.frame.x, e.frame.y, px, py, radians);
       ops.add(ReplaceElement(e.withFrame(Frame(nx, ny, e.frame.rotation + radians)), opLabel: 'Rotate'));
     }
@@ -133,11 +133,11 @@ class Transforms {
   static Operation scaleAbout(Scene s, Iterable<String> ids, double sx, double sy, double px, double py) {
     final list = ids.toList();
     _checkUnlocked(s, list);
-    if (!(sx > 0 && sy > 0) || !sx.isFinite || !sy.isFinite) throw OperationRejected('scale factors must be positive and finite');
+    if (!(sx > 0 && sy > 0) || !sx.isFinite || !sy.isFinite) throw OperationRejected('scale factors must be positive and finite', code: RejectionCode.invalidOperation);
     final ops = <Operation>[];
     for (final id in list) {
       final p = s.placementOf(id);
-      if (p == null || !p.isLayer) throw OperationRejected('$id is not a top-level element');
+      if (p == null || !p.isLayer) throw OperationRejected('$id is not a top-level element', code: RejectionCode.notTopLevel, details: {'id': id});
       _scaleInto(s, s.elements[id]!, sx, sy, px, py, ops);
     }
     return Batch('Resize', ops);
@@ -145,7 +145,7 @@ class Transforms {
 
   static void _scaleInto(Scene s, Element e, double sx, double sy, double px, double py, List<Operation> ops) {
     if ((sx - sy).abs() > 1e-12 * math.max(sx, sy) && _hasRotation(s, e)) {
-      throw OperationRejected('${e.id} is rotated; only uniform scaling is possible');
+      throw OperationRejected('${e.id} is rotated; only uniform scaling is possible', code: RejectionCode.rotatedNonUniformScale, details: {'id': e.id});
     }
     final nx = px + (e.frame.x - px) * sx, ny = py + (e.frame.y - py) * sy;
     final moved = e.withFrame(Frame(nx, ny, e.frame.rotation));
@@ -166,12 +166,12 @@ class Transforms {
   static Operation resizeLocal(Scene s, String id, Rect target) {
     _checkUnlocked(s, [id]);
     final e = s.elements[id]!;
-    if (e is GroupElement) throw OperationRejected('resize groups with scaleAbout');
+    if (e is GroupElement) throw OperationRejected('resize groups with scaleAbout', code: RejectionCode.invalidOperation);
     final box = geometryBox(e);
-    if (box == null) throw OperationRejected('$id has no geometry to resize');
+    if (box == null) throw OperationRejected('$id has no geometry to resize', code: RejectionCode.noGeometry, details: {'id': id});
     final sx = box.width.abs() < 1e-9 ? 1.0 : target.width / box.width;
     final sy = box.height.abs() < 1e-9 ? 1.0 : target.height / box.height;
-    if (!(sx > 0 && sy > 0) || !sx.isFinite || !sy.isFinite) throw OperationRejected('the box would be empty or flipped');
+    if (!(sx > 0 && sy > 0) || !sx.isFinite || !sy.isFinite) throw OperationRejected('the box would be empty or flipped', code: RejectionCode.wouldFlip);
     // Local point L maps to L' = target.topLeft + (L - box.topLeft) * s. The new origin is L'(0, 0) in old local space.
     final ox = target.left - box.left * sx, oy = target.top - box.top * sy;
     final m = s.documentAffine(id);
@@ -189,7 +189,7 @@ class Transforms {
   /// Document positions of the start and end of a line or arrow ([hasEndpoints]).
   static ((double, double), (double, double)) endpoints(Scene s, String id) {
     final e = s.elements[id];
-    if (!hasEndpoints(e)) throw OperationRejected('$id is not a straight line or arrow');
+    if (!hasEndpoints(e)) throw OperationRejected('$id is not a straight line or arrow', code: RejectionCode.notALine, details: {'id': id});
     final p = (e! as ShapeElement).points;
     final m = s.documentAffine(id);
     return (m.apply(p[0], p[1]), m.apply(p[2], p[3]));
@@ -202,19 +202,19 @@ class Transforms {
     _checkUnlocked(s, [id]);
     if (index != 0 && index != 1) throw ArgumentError.value(index, 'index');
     final e = s.elements[id];
-    if (!hasEndpoints(e) || e is! ShapeElement) throw OperationRejected('$id is not a straight line or arrow');
-    if (!x.isFinite || !y.isFinite) throw OperationRejected('the endpoint is not finite');
+    if (!hasEndpoints(e) || e is! ShapeElement) throw OperationRejected('$id is not a straight line or arrow', code: RejectionCode.notALine, details: {'id': id});
+    if (!x.isFinite || !y.isFinite) throw OperationRejected('the endpoint is not finite', code: RejectionCode.notFinite);
     final (a, b) = endpoints(s, id);
     final start = index == 0 ? (x, y) : a;
     final end = index == 1 ? (x, y) : b;
     final parent = s.placementOf(id)!;
     final toParent = parent.isLayer ? Affine.identity : s.documentAffine(parent.containerId).invert();
-    if (toParent == null) throw OperationRejected('the parent transform is singular');
+    if (toParent == null) throw OperationRejected('the parent transform is singular', code: RejectionCode.invalidOperation);
     final (sx, sy) = toParent.apply(start.$1, start.$2);
     final (ex, ey) = toParent.apply(end.$1, end.$2);
     final back = Affine.rotation(-e.frame.rotation);
     final (lx, ly) = back.apply(ex - sx, ey - sy);
-    if (lx * lx + ly * ly == 0) throw OperationRejected('the endpoints would coincide');
+    if (lx * lx + ly * ly == 0) throw OperationRejected('the endpoints would coincide', code: RejectionCode.endpointsCoincide);
     return ReplaceElement(e.copyWith(points: [0, 0, lx, ly], frame: Frame(sx, sy, e.frame.rotation)), opLabel: 'Move endpoint');
   }
 
@@ -229,7 +229,7 @@ class Transforms {
   /// As [duplicate], with the id of each top-level copy keyed by its original's id (in paint order).
   static (Operation, Map<String, String>) duplicateMapped(Scene s, Iterable<String> ids, String Function() newId, {double dx = 16, double dy = 16}) {
     final list = ids.where((id) => s.placementOf(id)?.isLayer ?? false).toSet().toList();
-    if (list.isEmpty) throw OperationRejected('nothing to duplicate');
+    if (list.isEmpty) throw OperationRejected('nothing to duplicate', code: RejectionCode.nothingToDuplicate);
     list.sort((a, b) => _paintIndex(s, a).compareTo(_paintIndex(s, b)));
     final insertAt = <String, int>{};
     for (final id in list) {
@@ -311,7 +311,7 @@ class Transforms {
     _checkUnlocked(s, list);
     final boxes = {for (final id in list) id: s.documentBounds(id)};
     final all = Rect.unionAll(boxes.values.whereType<Rect>());
-    if (all == null || list.length < 2) throw OperationRejected('align needs at least two elements with bounds');
+    if (all == null || list.length < 2) throw OperationRejected('align needs at least two elements with bounds', code: RejectionCode.alignNeedsTwo);
     final ops = <Operation>[];
     for (final id in list) {
       final b = boxes[id];
@@ -336,7 +336,7 @@ class Transforms {
     final list = ids.toList();
     _checkUnlocked(s, list);
     final items = [for (final id in list) if (s.documentBounds(id) case final b?) (id, b)];
-    if (items.length < 3) throw OperationRejected('distribute needs at least three elements');
+    if (items.length < 3) throw OperationRejected('distribute needs at least three elements', code: RejectionCode.distributeNeedsThree);
     items.sort((a, b) => horizontal ? a.$2.left.compareTo(b.$2.left) : a.$2.top.compareTo(b.$2.top));
     double lo(Rect r) => horizontal ? r.left : r.top;
     double size(Rect r) => horizontal ? r.width : r.height;

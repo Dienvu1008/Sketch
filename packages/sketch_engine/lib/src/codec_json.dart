@@ -584,8 +584,10 @@ AssetStore _readAssets(List<Object?> list, List<Diagnostic> problems, AssetBlock
     StoredAsset a;
     if (block != null && blocks != null) {
       final (bytes, why) = blocks(block);
-      a = bytes == null ? StoredAsset(ref, null, AssetStatus.missing, problem: why ?? 'asset block $block is unreadable') : verifyAsset(ref, bytes);
-      if (bytes != null && why != null) a = StoredAsset(ref, bytes, AssetStatus.damaged, problem: why);
+      a = bytes == null
+          ? StoredAsset(ref, null, AssetStatus.missing, problem: why ?? 'asset block $block is unreadable', problemCode: AssetProblemCodes.blockUnreadable)
+          : verifyAsset(ref, bytes);
+      if (bytes != null && why != null) a = StoredAsset(ref, bytes, AssetStatus.damaged, problem: why, problemCode: AssetProblemCodes.blockUnreadable);
     } else if (source != null) {
       a = verifyAsset(ref, source.bytesFor(ref, hostKey: hostKey), hostKey: hostKey);
     } else {
@@ -593,7 +595,13 @@ AssetStore _readAssets(List<Object?> list, List<Diagnostic> problems, AssetBlock
             'none' => 'no bytes were available when the document was saved',
             'embedded' => 'asset blocks are not available in this format (JSON)',
             _ => 'the bytes are stored outside this document',
-          }, hostKey: hostKey);
+          },
+          problemCode: switch (storage) {
+            'none' => AssetProblemCodes.notSaved,
+            'embedded' => AssetProblemCodes.notEmbedded,
+            _ => AssetProblemCodes.external,
+          },
+          hostKey: hostKey);
     }
     if (map.containsKey(ref.id)) {
       problems.add(Diagnostic(Severity.warning, '$path.id', 'duplicate-asset', 'asset ${ref.id} is listed twice; the first entry is used'));

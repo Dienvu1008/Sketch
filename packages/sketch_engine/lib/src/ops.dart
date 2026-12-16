@@ -3,12 +3,118 @@ import 'dart:collection';
 import 'connectors.dart';
 import 'model.dart';
 
+/// Why an operation was rejected, as a stable code a user interface can translate. The engine never produces user
+/// text; [OperationRejected.message] is an English diagnostic for logs and developers.
+enum RejectionCode {
+  /// An element, layer or container named by the operation does not exist (`details['id']`).
+  notFound,
+
+  /// A layer named by the operation does not exist (`details['id']`).
+  layerNotFound,
+
+  /// An element or layer with this id already exists (`details['id']`).
+  alreadyExists,
+
+  /// The element is locked (`details['id']`).
+  locked,
+
+  /// The element is inside a group; the operation needs a top-level element (`details['id']`).
+  insideGroup,
+
+  /// The operation needs a top-level element (`details['id']`).
+  notTopLevel,
+
+  /// Connectors are always top-level elements of a layer.
+  connectorsTopLevel,
+
+  /// This element cannot take a connector end (`details['id']`): strokes, frames, groups, lines and connectors.
+  cannotAttach,
+
+  /// A connector anchor lies outside 0..1.
+  invalidAnchor,
+
+  /// The element has no geometry or outline for this operation (`details['id']`).
+  noGeometry,
+
+  /// The element is not a straight line or arrow (`details['id']`).
+  notALine,
+
+  /// The two ends of a line or connector would be at the same point.
+  endpointsCoincide,
+
+  /// A coordinate is not finite.
+  notFinite,
+
+  /// A resize would flip the box or make it empty.
+  wouldFlip,
+
+  /// A rotated element (or a group containing one) can only be scaled uniformly (`details['id']`).
+  rotatedNonUniformScale,
+
+  /// Frames do not rotate.
+  frameNotRotatable,
+
+  /// The element is not a frame (`details['id']`).
+  notAFrame,
+
+  /// A frame cannot be a member of a frame.
+  frameInFrame,
+
+  /// The element is already a member of this frame.
+  alreadyInFrame,
+
+  /// The element is not in a frame.
+  notInFrame,
+
+  /// A frame needs a positive size.
+  frameNeedsSize,
+
+  /// Nothing is selected for the operation.
+  nothingSelected,
+
+  /// The selection has no extent (nothing with a size).
+  noExtent,
+
+  /// Grouping needs at least two elements.
+  groupNeedsTwo,
+
+  /// The elements are on different layers.
+  differentLayers,
+
+  /// The element is not a group (`details['id']`).
+  notAGroup,
+
+  /// There is nothing to duplicate.
+  nothingToDuplicate,
+
+  /// Aligning needs at least two elements.
+  alignNeedsTwo,
+
+  /// Distributing needs at least three elements.
+  distributeNeedsThree,
+
+  /// The last layer cannot be removed.
+  lastLayer,
+
+  /// The operation is malformed (an internal error, for example an index out of range). Not caused by a user choice.
+  invalidOperation,
+}
+
 /// Thrown when an operation cannot be applied. The scene is left unchanged.
 class OperationRejected implements Exception {
-  OperationRejected(this.message);
+  OperationRejected(this.message, {this.code = RejectionCode.invalidOperation, this.details = const {}});
+
+  /// English diagnostic for logs and developers; never shown to users as is.
   final String message;
+
+  /// What a user interface translates.
+  final RejectionCode code;
+
+  /// Structured values for the translated message, such as `id`.
+  final Map<String, Object?> details;
+
   @override
-  String toString() => 'OperationRejected: $message';
+  String toString() => 'OperationRejected(${code.name}): $message';
 }
 
 typedef OpResult = ({Scene scene, Operation inverse});
@@ -218,13 +324,13 @@ class AddElement extends Operation {
   @override
   Operation applyTo(SceneWorkingCopy w) {
     final e = element;
-    if (w.exists(e.id)) throw OperationRejected('id ${e.id} already exists');
+    if (w.exists(e.id)) throw OperationRejected('id ${e.id} already exists', code: RejectionCode.alreadyExists, details: {'id': e.id});
     final c = w.children(containerId);
-    if (c == null) throw OperationRejected('container $containerId does not exist');
-    if (e is GroupElement && e.childIds.isNotEmpty) throw OperationRejected('a group must be added empty');
-    if (e is ConnectorElement && w.layerIndex(containerId) < 0) throw OperationRejected('connectors are top-level elements');
+    if (c == null) throw OperationRejected('container $containerId does not exist', code: RejectionCode.notFound, details: {'id': containerId});
+    if (e is GroupElement && e.childIds.isNotEmpty) throw OperationRejected('a group must be added empty', code: RejectionCode.invalidOperation);
+    if (e is ConnectorElement && w.layerIndex(containerId) < 0) throw OperationRejected('connectors are top-level elements', code: RejectionCode.connectorsTopLevel);
     final i = index ?? c.length;
-    if (i < 0 || i > c.length) throw OperationRejected('index $i out of range 0..${c.length}');
+    if (i < 0 || i > c.length) throw OperationRejected('index $i out of range 0..${c.length}', code: RejectionCode.invalidOperation);
     w.elements[e.id] = e;
     w.insertChild(containerId, i, e.id);
     return RemoveElement(e.id);
@@ -243,8 +349,8 @@ class RemoveElement extends Operation {
   Operation applyTo(SceneWorkingCopy w) {
     final e = w.elements[id];
     final p = w.placement(id);
-    if (e == null || p == null) throw OperationRejected('element $id does not exist');
-    if (e is GroupElement && e.childIds.isNotEmpty) throw OperationRejected('group $id still has children');
+    if (e == null || p == null) throw OperationRejected('element $id does not exist', code: RejectionCode.notFound, details: {'id': id});
+    if (e is GroupElement && e.childIds.isNotEmpty) throw OperationRejected('group $id still has children', code: RejectionCode.invalidOperation, details: {'id': id});
     w.removeChild(p.containerId, p.index, id);
     w.elements.remove(id);
     return AddElement(e, p.containerId, p.index);
@@ -266,11 +372,11 @@ class ReplaceElement extends Operation {
   @override
   Operation applyTo(SceneWorkingCopy w) {
     final old = w.elements[element.id];
-    if (old == null) throw OperationRejected('element ${element.id} does not exist');
-    if (old.type != element.type) throw OperationRejected('cannot change the type of ${element.id}');
+    if (old == null) throw OperationRejected('element ${element.id} does not exist', code: RejectionCode.notFound, details: {'id': element.id});
+    if (old.type != element.type) throw OperationRejected('cannot change the type of ${element.id}', code: RejectionCode.invalidOperation);
     final e = element;
     if (old is GroupElement && e is GroupElement && !_sameList(old.childIds, e.childIds)) {
-      throw OperationRejected('group membership changes through MoveElement');
+      throw OperationRejected('group membership changes through MoveElement', code: RejectionCode.invalidOperation);
     }
     w.elements[e.id] = e;
     return ReplaceElement(old, opLabel: opLabel);
@@ -297,17 +403,17 @@ class MoveElement extends Operation {
   @override
   Operation applyTo(SceneWorkingCopy w) {
     final p = w.placement(id);
-    if (p == null) throw OperationRejected('element $id does not exist');
-    if (w.children(containerId) == null) throw OperationRejected('container $containerId does not exist');
-    if (w.isInSubtree(id, containerId)) throw OperationRejected('cannot move $id into itself');
-    if (w.elements[id] is ConnectorElement && w.layerIndex(containerId) < 0) throw OperationRejected('connectors are top-level elements');
+    if (p == null) throw OperationRejected('element $id does not exist', code: RejectionCode.notFound, details: {'id': id});
+    if (w.children(containerId) == null) throw OperationRejected('container $containerId does not exist', code: RejectionCode.notFound, details: {'id': containerId});
+    if (w.isInSubtree(id, containerId)) throw OperationRejected('cannot move $id into itself', code: RejectionCode.invalidOperation);
+    if (w.elements[id] is ConnectorElement && w.layerIndex(containerId) < 0) throw OperationRejected('connectors are top-level elements', code: RejectionCode.connectorsTopLevel);
     w.removeChild(p.containerId, p.index, id);
     final to = w.children(containerId)!;
     final i = index ?? to.length;
     if (i < 0 || i > to.length) {
       // restore before rejecting so a failed move inside a batch still leaves the copy consistent
       w.insertChild(p.containerId, p.index, id);
-      throw OperationRejected('index $i out of range 0..${to.length}');
+      throw OperationRejected('index $i out of range 0..${to.length}', code: RejectionCode.invalidOperation);
     }
     w.insertChild(containerId, i, id);
     return MoveElement(id, p.containerId, p.index);
@@ -324,10 +430,10 @@ class AddLayer extends Operation {
 
   @override
   Operation applyTo(SceneWorkingCopy w) {
-    if (w.exists(layer.id)) throw OperationRejected('id ${layer.id} already exists');
-    if (layer.elementIds.isNotEmpty) throw OperationRejected('a layer must be added empty');
+    if (w.exists(layer.id)) throw OperationRejected('id ${layer.id} already exists', code: RejectionCode.alreadyExists, details: {'id': layer.id});
+    if (layer.elementIds.isNotEmpty) throw OperationRejected('a layer must be added empty', code: RejectionCode.invalidOperation);
     final i = index ?? w.layers.length;
-    if (i < 0 || i > w.layers.length) throw OperationRejected('layer index out of range');
+    if (i < 0 || i > w.layers.length) throw OperationRejected('layer index out of range', code: RejectionCode.invalidOperation);
     w.layers.insert(i, layer);
     return RemoveLayer(layer.id);
   }
@@ -343,10 +449,10 @@ class RemoveLayer extends Operation {
   @override
   Operation applyTo(SceneWorkingCopy w) {
     final i = w.layerIndex(id);
-    if (i < 0) throw OperationRejected('layer $id does not exist');
+    if (i < 0) throw OperationRejected('layer $id does not exist', code: RejectionCode.layerNotFound, details: {'id': id});
     final l = w.layers[i];
-    if (l.elementIds.isNotEmpty) throw OperationRejected('layer $id is not empty');
-    if (w.layers.length == 1) throw OperationRejected('the last layer cannot be removed');
+    if (l.elementIds.isNotEmpty) throw OperationRejected('layer $id is not empty', code: RejectionCode.invalidOperation, details: {'id': id});
+    if (w.layers.length == 1) throw OperationRejected('the last layer cannot be removed', code: RejectionCode.lastLayer);
     w.layers.removeAt(i);
     return AddLayer(l, i);
   }
@@ -366,7 +472,7 @@ class UpdateLayer extends Operation {
   @override
   Operation applyTo(SceneWorkingCopy w) {
     final i = w.layerIndex(layerId);
-    if (i < 0) throw OperationRejected('layer $layerId does not exist');
+    if (i < 0) throw OperationRejected('layer $layerId does not exist', code: RejectionCode.layerNotFound, details: {'id': layerId});
     final old = w.layers[i];
     w.layers[i] = old.copyWith(name: name, visible: visible, locked: locked, opacity: opacity);
     return UpdateLayer(layerId, name: old.name, visible: old.visible, locked: old.locked, opacity: old.opacity);
@@ -384,11 +490,11 @@ class MoveLayer extends Operation {
   @override
   Operation applyTo(SceneWorkingCopy w) {
     final i = w.layerIndex(id);
-    if (i < 0) throw OperationRejected('layer $id does not exist');
+    if (i < 0) throw OperationRejected('layer $id does not exist', code: RejectionCode.layerNotFound, details: {'id': id});
     final l = w.layers.removeAt(i);
     if (index < 0 || index > w.layers.length) {
       w.layers.insert(i, l);
-      throw OperationRejected('layer index out of range');
+      throw OperationRejected('layer index out of range', code: RejectionCode.invalidOperation);
     }
     w.layers.insert(index, l);
     return MoveLayer(id, i);
@@ -430,12 +536,12 @@ class Edits {
     final ops = <Operation>[];
     for (final id in _topmost(s, ids)) {
       final e = s.elements[id];
-      if (e == null) throw OperationRejected('element $id does not exist');
+      if (e == null) throw OperationRejected('element $id does not exist', code: RejectionCode.notFound, details: {'id': id});
       final p = s.placementOf(id);
       var lx = dx, ly = dy;
       if (p != null && !p.isLayer) {
         final inv = s.documentAffine(p.containerId).invert();
-        if (inv == null) throw OperationRejected('parent frame of $id is singular');
+        if (inv == null) throw OperationRejected('parent frame of $id is singular', code: RejectionCode.invalidOperation);
         lx = inv.a * dx + inv.c * dy;
         ly = inv.b * dx + inv.d * dy;
       }
@@ -446,7 +552,7 @@ class Edits {
 
   static Operation zOrder(Scene s, String id, ZOrder how) {
     final p = s.placementOf(id);
-    if (p == null) throw OperationRejected('element $id does not exist');
+    if (p == null) throw OperationRejected('element $id does not exist', code: RejectionCode.notFound, details: {'id': id});
     final n = (s.layerById(p.containerId)?.elementIds ?? (s.elements[p.containerId] as GroupElement).childIds).length;
     final target = switch (how) {
       ZOrder.toFront => n - 1,
@@ -458,12 +564,12 @@ class Edits {
   }
 
   static Operation moveToLayer(Scene s, Iterable<String> ids, String layerId) {
-    if (s.layerById(layerId) == null) throw OperationRejected('layer $layerId does not exist');
+    if (s.layerById(layerId) == null) throw OperationRejected('layer $layerId does not exist', code: RejectionCode.layerNotFound, details: {'id': layerId});
     final ops = <Operation>[];
     for (final id in _topmost(s, ids)) {
       final p = s.placementOf(id);
-      if (p == null) throw OperationRejected('element $id does not exist');
-      if (!p.isLayer) throw OperationRejected('$id is inside a group; ungroup it first');
+      if (p == null) throw OperationRejected('element $id does not exist', code: RejectionCode.notFound, details: {'id': id});
+      if (!p.isLayer) throw OperationRejected('$id is inside a group; ungroup it first', code: RejectionCode.insideGroup, details: {'id': id});
       ops.add(MoveElement(id, layerId));
     }
     return Batch('Move to layer', ops);
@@ -474,14 +580,14 @@ class Edits {
   static Operation group(Scene s, String groupId, Iterable<String> ids) {
     // Connectors stay top-level (ADR-0015); attached ones keep following the grouped elements.
     final list = [for (final id in _topmost(s, ids)) if (s.elements[id] is! ConnectorElement) id];
-    if (list.length < 2) throw OperationRejected('grouping needs at least two elements');
+    if (list.length < 2) throw OperationRejected('grouping needs at least two elements', code: RejectionCode.groupNeedsTwo);
     String? layer;
     final placed = <(int, String)>[];
     for (final id in list) {
       final p = s.placementOf(id);
-      if (p == null) throw OperationRejected('element $id does not exist');
-      if (!p.isLayer) throw OperationRejected('$id is inside a group');
-      if (layer != null && layer != p.containerId) throw OperationRejected('elements are on different layers');
+      if (p == null) throw OperationRejected('element $id does not exist', code: RejectionCode.notFound, details: {'id': id});
+      if (!p.isLayer) throw OperationRejected('$id is inside a group', code: RejectionCode.insideGroup, details: {'id': id});
+      if (layer != null && layer != p.containerId) throw OperationRejected('elements are on different layers', code: RejectionCode.differentLayers);
       layer = p.containerId;
       placed.add((p.index, id));
     }
@@ -497,7 +603,7 @@ class Edits {
   static Operation ungroup(Scene s, String groupId) {
     final g = s.elements[groupId];
     final p = s.placementOf(groupId);
-    if (g is! GroupElement || p == null) throw OperationRejected('$groupId is not a group');
+    if (g is! GroupElement || p == null) throw OperationRejected('$groupId is not a group', code: RejectionCode.notAGroup, details: {'id': groupId});
     final ops = <Operation>[];
     var at = p.index + 1;
     for (final id in g.childIds) {
@@ -512,7 +618,7 @@ class Edits {
   /// Deletes a layer together with its elements.
   static Operation deleteLayer(Scene s, String layerId) {
     final l = s.layerById(layerId);
-    if (l == null) throw OperationRejected('layer $layerId does not exist');
+    if (l == null) throw OperationRejected('layer $layerId does not exist', code: RejectionCode.layerNotFound, details: {'id': layerId});
     return Batch('Delete layer', [
       if (l.elementIds.isNotEmpty) remove(s, l.elementIds),
       RemoveLayer(layerId),

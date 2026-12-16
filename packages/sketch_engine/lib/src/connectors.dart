@@ -102,10 +102,10 @@ class Connectors {
   /// on the box's perimeter. The centre itself gives the top midpoint.
   static (double, double) anchorToward(Scene s, String id, double x, double y) {
     final e = s.elements[id];
-    if (e == null) throw OperationRejected('element $id does not exist');
+    if (e == null) throw OperationRejected('element $id does not exist', code: RejectionCode.notFound, details: {'id': id});
     final box = geometryBox(e);
     final inv = s.documentAffine(id).invert();
-    if (box == null || inv == null) throw OperationRejected('$id has no outline');
+    if (box == null || inv == null) throw OperationRejected('$id has no outline', code: RejectionCode.noGeometry, details: {'id': id});
     final (lx, ly) = inv.apply(x, y);
     final nu = box.width == 0 ? 0.0 : (lx - box.left) / box.width - 0.5;
     final nv = box.height == 0 ? 0.0 : (ly - box.top) / box.height - 0.5;
@@ -120,9 +120,13 @@ class Connectors {
 
   /// An end attached to [id] at (u, v), resolved now. Throws [OperationRejected] when [id] cannot take attachments.
   static AttachedEnd attach(Scene s, String id, double u, double v) {
-    if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1)) throw OperationRejected('an anchor lies in 0..1 on both axes');
+    if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1)) throw OperationRejected('an anchor lies in 0..1 on both axes', code: RejectionCode.invalidAnchor);
     final r = resolveAnchor(s, id, u, v);
-    if (r == null) throw OperationRejected(s.elements[id] == null ? 'element $id does not exist' : '$id cannot have connectors attached');
+    if (r == null) {
+      final missing = s.elements[id] == null;
+      throw OperationRejected(missing ? 'element $id does not exist' : '$id cannot have connectors attached',
+          code: missing ? RejectionCode.notFound : RejectionCode.cannotAttach, details: {'id': id});
+    }
     return AttachedEnd(id, u, v, r.x, r.y, side: r.side);
   }
 
@@ -220,19 +224,19 @@ class Connectors {
   /// element's layer; with no attached end, at the top of [layerId]. Nothing else moves in z-order. Ends attached to
   /// elements that cannot take attachments are rejected.
   static Operation create(Scene s, ConnectorElement c, {required String layerId}) {
-    if (s.elements.containsKey(c.id)) throw OperationRejected('id ${c.id} already exists');
+    if (s.elements.containsKey(c.id)) throw OperationRejected('id ${c.id} already exists', code: RejectionCode.alreadyExists, details: {'id': c.id});
     (int, int, String)? best; // layer index, index in layer, layer id
     for (final e in [c.start, c.end]) {
       if (e is! AttachedEnd) continue;
-      if (e.elementId == c.id || !isEligibleTarget(s.elements[e.elementId])) throw OperationRejected('${e.elementId} cannot have connectors attached');
+      if (e.elementId == c.id || !isEligibleTarget(s.elements[e.elementId])) throw OperationRejected('${e.elementId} cannot have connectors attached', code: RejectionCode.cannotAttach, details: {'id': e.elementId});
       final p = s.placementOf(topLevelOf(s, e.elementId));
-      if (p == null || !p.isLayer) throw OperationRejected('${e.elementId} is not in the scene');
+      if (p == null || !p.isLayer) throw OperationRejected('${e.elementId} is not in the scene', code: RejectionCode.notFound, details: {'id': e.elementId});
       final li = s.layerIndex(p.containerId);
       if (best == null || li > best.$1 || (li == best.$1 && p.index > best.$2)) best = (li, p.index, p.containerId);
     }
     final ConnectorElement resolved = refresh(s, c);
     if (best == null) {
-      if (s.layerById(layerId) == null) throw OperationRejected('layer $layerId does not exist');
+      if (s.layerById(layerId) == null) throw OperationRejected('layer $layerId does not exist', code: RejectionCode.layerNotFound, details: {'id': layerId});
       return Batch('Add connector', [AddElement(resolved, layerId)]);
     }
     return Batch('Add connector', [AddElement(resolved, best.$3, best.$2 + 1)]);
@@ -251,14 +255,14 @@ class Connectors {
         final t = s.elements[e.elementId];
         if (t == null) {
           out.add(Diagnostic(Severity.warning, '$p.$name', 'dangling-attachment',
-              'the $name is attached to ${e.elementId}, which does not exist; it is drawn at its last known position and kept'));
+              'the $name is attached to ${e.elementId}, which does not exist; it is drawn at its last known position and kept', {'end': name, 'target': e.elementId}));
         } else if (e.elementId == c.id || !isEligibleTarget(t)) {
           out.add(Diagnostic(Severity.warning, '$p.$name', 'ineligible-attachment',
-              'the $name is attached to ${e.elementId} (${t.type}), which cannot take connectors; it is drawn at its last known position and kept'));
+              'the $name is attached to ${e.elementId} (${t.type}), which cannot take connectors; it is drawn at its last known position and kept', {'end': name, 'target': e.elementId, 'targetType': t.type}));
         }
       }
       for (final k in c.preserved.entries) {
-        out.add(Diagnostic(Severity.warning, '$p.${k.key}', 'unknown-value', '${k.key} "${k.value}" is not supported by this version; the default is shown and the value is kept'));
+        out.add(Diagnostic(Severity.warning, '$p.${k.key}', 'unknown-value', '${k.key} "${k.value}" is not supported by this version; the default is shown and the value is kept', {'property': k.key, 'value': k.value}));
       }
     }
     return out;

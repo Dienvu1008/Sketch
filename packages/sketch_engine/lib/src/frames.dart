@@ -35,10 +35,10 @@ class Frames {
 
   static void _checkMember(Scene s, String id) {
     final e = s.elements[id];
-    if (e == null) throw OperationRejected('element $id does not exist');
-    if (e is FrameElement) throw OperationRejected('frames cannot be members of frames');
+    if (e == null) throw OperationRejected('element $id does not exist', code: RejectionCode.notFound, details: {'id': id});
+    if (e is FrameElement) throw OperationRejected('frames cannot be members of frames', code: RejectionCode.frameInFrame);
     final p = s.placementOf(id);
-    if (p == null || !p.isLayer) throw OperationRejected('$id is inside a group; only top-level elements can be members');
+    if (p == null || !p.isLayer) throw OperationRejected('$id is inside a group; only top-level elements can be members', code: RejectionCode.insideGroup, details: {'id': id});
   }
 
   /// Removes [ids] from whatever frames list them (other than [except]), as operations.
@@ -50,8 +50,8 @@ class Frames {
 
   /// A new empty frame covering [box] (document units) at the back of [layerId].
   static Operation create(Scene s, String frameId, Rect box, String layerId, {String title = 'Frame', int? background}) {
-    if (s.layerById(layerId) == null) throw OperationRejected('layer $layerId does not exist');
-    if (!(box.width > 0 && box.height > 0)) throw OperationRejected('a frame needs a positive size');
+    if (s.layerById(layerId) == null) throw OperationRejected('layer $layerId does not exist', code: RejectionCode.layerNotFound, details: {'id': layerId});
+    if (!(box.width > 0 && box.height > 0)) throw OperationRejected('a frame needs a positive size', code: RejectionCode.frameNeedsSize);
     return Batch('Add frame', [AddElement(FrameElement(id: frameId, title: title, width: box.width, height: box.height, background: background, frame: Frame(box.left, box.top)), layerId, 0)]);
   }
 
@@ -59,12 +59,12 @@ class Frames {
   /// back of [layerId]; members taken from another frame leave it in the same step.
   static Operation createFromSelection(Scene s, String frameId, Iterable<String> ids, String layerId, {String title = 'Frame', double margin = 24, int? background}) {
     final list = ids.toList();
-    if (list.isEmpty) throw OperationRejected('select something to frame');
+    if (list.isEmpty) throw OperationRejected('select something to frame', code: RejectionCode.nothingSelected);
     for (final id in list) {
       _checkMember(s, id);
     }
     final b = Rect.unionAll([for (final id in list) if (s.documentBounds(id) case final r?) r]);
-    if (b == null) throw OperationRejected('the selection has no extent');
+    if (b == null) throw OperationRejected('the selection has no extent', code: RejectionCode.noExtent);
     final box = b.inflate(margin);
     return Batch('Frame selection', [
       ..._leaveOtherFrames(s, list.toSet()),
@@ -75,20 +75,20 @@ class Frames {
   /// Adds [ids] to [frameId] (taking them out of any other frame).
   static Operation addMembers(Scene s, String frameId, Iterable<String> ids) {
     final f = s.elements[frameId];
-    if (f is! FrameElement) throw OperationRejected('$frameId is not a frame');
+    if (f is! FrameElement) throw OperationRejected('$frameId is not a frame', code: RejectionCode.notAFrame, details: {'id': frameId});
     final add = [for (final id in ids) if (id != frameId) id];
     for (final id in add) {
       _checkMember(s, id);
     }
     final next = [...f.memberIds, for (final id in add) if (!f.memberIds.contains(id)) id];
-    if (next.length == f.memberIds.length) throw OperationRejected('already in this frame');
+    if (next.length == f.memberIds.length) throw OperationRejected('already in this frame', code: RejectionCode.alreadyInFrame);
     return Batch('Add to frame', [..._leaveOtherFrames(s, add.toSet(), except: frameId), ReplaceElement(f.copyWith(memberIds: next), opLabel: 'Add to frame')]);
   }
 
   /// Takes [ids] out of their frames. Nothing moves.
   static Operation removeMembers(Scene s, Iterable<String> ids) {
     final ops = _leaveOtherFrames(s, ids.toSet());
-    if (ops.isEmpty) throw OperationRejected('not in a frame');
+    if (ops.isEmpty) throw OperationRejected('not in a frame', code: RejectionCode.notInFrame);
     return Batch('Remove from frame', ops);
   }
 
